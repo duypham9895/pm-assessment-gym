@@ -1,9 +1,16 @@
 import { useRef, useState, type ReactNode } from "react";
+import {
+  CASE_UI,
+  getCaseCopy,
+  getDifficultyLabel,
+  getLocalizedCaseSpecs,
+  getStageLabel,
+  localizePersistenceError,
+} from "../i18n/cases.vi";
+import { useLocale } from "../i18n/LocaleContext";
 import { ModalOverlay, trapFocusInDialog } from "../ModalOverlay";
-import { CASE_SPECS } from "./catalog";
-import { CASE_COPY } from "./messages";
 import type { CaseStorageState } from "./storage";
-import type { CaseId, CaseRun } from "./types";
+import type { CaseId } from "./types";
 
 type CaseLibraryViewProps = {
   storageState: CaseStorageState;
@@ -16,17 +23,6 @@ type CaseLibraryViewProps = {
   onClearCaseData: () => void;
 };
 
-function difficultyLabel(difficulty: "medium" | "hard") {
-  return difficulty === "hard" ? "Hard" : "Medium";
-}
-
-function stageLabel(stage: CaseRun["stage"]) {
-  if (stage === "investigate") return "Investigate";
-  if (stage === "revise") return "Defend & revise";
-  if (stage === "transfer") return "Transfer";
-  return "Review";
-}
-
 export function CaseLibraryView({
   storageState,
   routeMessage,
@@ -37,6 +33,11 @@ export function CaseLibraryView({
   onOpenReview,
   onClearCaseData,
 }: CaseLibraryViewProps) {
+  const { locale } = useLocale();
+  const ui = CASE_UI[locale];
+  const copy = getCaseCopy(locale);
+  const specs = getLocalizedCaseSpecs(locale);
+
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const clearOpenerRef = useRef<HTMLButtonElement>(null);
   const clearDialogRef = useRef<HTMLDivElement>(null);
@@ -45,6 +46,7 @@ export function CaseLibraryView({
   const { envelope, hadMalformedRecord, incompatibleCaseIds, persistenceError } =
     storageState;
   const activeRun = envelope.activeRun;
+  const localizedPersistenceError = localizePersistenceError(persistenceError, locale);
 
   const hasStoredCaseData =
     Boolean(activeRun) ||
@@ -69,13 +71,13 @@ export function CaseLibraryView({
     <div className="stack case-stack">
       <header className="top-header">
         <div>
-          <h1 className="case-title-display">Case Interview</h1>
-          <p>{CASE_COPY.librarySummary}</p>
+          <h1 className="case-title-display">{ui.libraryTitle}</h1>
+          <p>{copy.librarySummary}</p>
         </div>
         <div className="header-actions">
           {themeToggle}
           <button className="secondary-button" type="button" onClick={onBackHome}>
-            Back home
+            {ui.backHome}
           </button>
         </div>
       </header>
@@ -83,24 +85,24 @@ export function CaseLibraryView({
       {routeMessage === "unknown_case" && (
         <section className="panel case-notice case-notice--warning" role="status" aria-live="polite">
           <div>
-            <strong>Case unavailable</strong>
-            <p>{CASE_COPY.unknownCase}</p>
+            <strong>{ui.unavailableHeading}</strong>
+            <p>{copy.unknownCase}</p>
           </div>
           <button
             className="secondary-button compact-button"
             type="button"
             onClick={onDismissRouteMessage}
           >
-            Dismiss
+            {ui.dismiss}
           </button>
         </section>
       )}
 
-      {persistenceError && (
+      {localizedPersistenceError && (
         <section className="panel case-notice case-notice--warning" role="alert">
           <div>
-            <strong>Storage notice</strong>
-            <p>{persistenceError}</p>
+            <strong>{ui.storageNoticeHeading}</strong>
+            <p>{localizedPersistenceError}</p>
           </div>
         </section>
       )}
@@ -108,45 +110,43 @@ export function CaseLibraryView({
       {hadMalformedRecord && (
         <section className="panel case-notice case-notice--warning" role="status" aria-live="polite">
           <div>
-            <strong>Recovery notice</strong>
-            <p>{CASE_COPY.malformedRecord}</p>
+            <strong>{ui.recoveryNoticeHeading}</strong>
+            <p>{copy.malformedRecord}</p>
           </div>
         </section>
       )}
 
-      <section className="panel case-tab-banner" aria-label="Storage scope">
-        <p>{CASE_COPY.tabStorageNotice}</p>
+      <section className="panel case-tab-banner" aria-label={ui.storageScopeAria}>
+        <p>{copy.tabStorageNotice}</p>
       </section>
 
       <section className="panel case-library-panel" aria-labelledby="case-catalog-heading">
         <div className="section-heading">
-          <h2 id="case-catalog-heading">Payments cases</h2>
-          <span>Guided practice sequence</span>
+          <h2 id="case-catalog-heading">{ui.paymentsCasesHeading}</h2>
+          <span>{ui.guidedPracticeBadge}</span>
         </div>
 
         <div className="case-library-list">
-          {CASE_SPECS.map((spec) => {
+          {specs.map((spec) => {
             const isActive = activeRun?.caseId === spec.id;
             const completedList = envelope.completedRuns[spec.id] ?? [];
             const latestCompleted = completedList[0];
             const isIncompatible = incompatibleCaseIds.includes(spec.id);
 
-            let statusText = "Not started in this tab";
+            let statusText: string = ui.notStartedStatus;
             if (isActive && activeRun) {
-              statusText = `In progress · ${stageLabel(activeRun.stage)}`;
+              statusText = `${ui.inProgressPrefix} · ${getStageLabel(activeRun.stage, locale)}`;
             } else if (latestCompleted) {
-              statusText = `${completedList.length} completed ${
-                completedList.length === 1 ? "run" : "runs"
-              } in this tab`;
+              statusText = ui.completedRunsSuffix(completedList.length);
             } else if (isIncompatible) {
-              statusText = "Saved attempt from an older case version";
+              statusText = ui.olderVersionStatus;
             }
 
             return (
               <article className="case-library-item" key={spec.id}>
                 <div className="case-library-copy">
                   <p className="case-meta-line">
-                    {difficultyLabel(spec.difficulty)} · {spec.skill}
+                    {getDifficultyLabel(spec.difficulty, locale)} · {spec.skill}
                   </p>
                   <h3>{spec.title}</h3>
                   <p className="case-summary-text">{spec.briefSummary}</p>
@@ -159,7 +159,7 @@ export function CaseLibraryView({
                       className="secondary-button"
                       onClick={() => onOpenReview(spec.id, latestCompleted.runId)}
                     >
-                      Review
+                      {ui.reviewButton}
                     </button>
                   )}
                   <button
@@ -167,7 +167,7 @@ export function CaseLibraryView({
                     className={isActive ? "primary-button" : "secondary-button"}
                     onClick={() => onOpenCase(spec.id)}
                   >
-                    {isActive ? "Resume case" : "View case"}
+                    {isActive ? ui.resumeCaseButton : ui.viewCaseButton}
                   </button>
                 </div>
               </article>
@@ -178,11 +178,8 @@ export function CaseLibraryView({
 
       <footer className="panel case-library-footer">
         <div className="case-footer-copy">
-          <strong>Tab-local data controls</strong>
-          <p>
-            Clearing case data erases active drafts, completed runs, and self-ratings in this tab
-            without affecting timed MCQ history.
-          </p>
+          <strong>{ui.tabLocalControlsTitle}</strong>
+          <p>{ui.tabLocalControlsDesc}</p>
         </div>
         <button
           ref={clearOpenerRef}
@@ -191,7 +188,7 @@ export function CaseLibraryView({
           disabled={!hasStoredCaseData}
           onClick={openClearDialog}
         >
-          Clear case data
+          {ui.clearCaseDataButton}
         </button>
       </footer>
 
@@ -203,11 +200,8 @@ export function CaseLibraryView({
           onClose={closeClearDialog}
           onKeyDown={(event) => trapFocusInDialog(event, clearDialogRef.current)}
         >
-          <h2 id="clear-case-data-title">Clear all case data in this tab?</h2>
-          <p>
-            This permanently removes your active case draft, self-review ratings, and saved
-            case completions in this tab. Timed mock attempts and framework notes stay untouched.
-          </p>
+          <h2 id="clear-case-data-title">{ui.clearModalTitle}</h2>
+          <p>{ui.clearModalBody}</p>
           <div className="case-dialog-actions">
             <button
               ref={cancelClearRef}
@@ -215,7 +209,7 @@ export function CaseLibraryView({
               className="secondary-button"
               onClick={closeClearDialog}
             >
-              Cancel
+              {ui.cancel}
             </button>
             <button
               type="button"
@@ -225,7 +219,7 @@ export function CaseLibraryView({
                 onClearCaseData();
               }}
             >
-              Confirm clear
+              {ui.confirmClear}
             </button>
           </div>
         </ModalOverlay>

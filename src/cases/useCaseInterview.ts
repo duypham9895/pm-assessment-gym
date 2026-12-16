@@ -12,6 +12,7 @@ import {
   updateCaseDraft,
   updateCriterionSelfRating,
   updateTransferSelfReview,
+  type ReducerErrorCode,
 } from "./reducer";
 import {
   clearAllCaseStorage,
@@ -176,13 +177,18 @@ export function useCaseInterview() {
   const submitInitial = useCallback((): {
     ok: boolean;
     errorField?: "stance" | "draft";
+    errorCode?: ReducerErrorCode;
     errorMessage?: string;
   } => {
     if (transitionInFlightRef.current) return { ok: false };
     const activeRun = storageRef.current.envelope.activeRun;
-    if (!activeRun) return { ok: false, errorMessage: CASE_COPY.unknownCase };
+    if (!activeRun) {
+      return { ok: false, errorCode: "run_mismatch", errorMessage: CASE_COPY.unknownCase };
+    }
     const spec = getCaseSpec(activeRun.caseId);
-    if (!spec) return { ok: false, errorMessage: CASE_COPY.unknownCase };
+    if (!spec) {
+      return { ok: false, errorCode: "run_mismatch", errorMessage: CASE_COPY.unknownCase };
+    }
 
     transitionInFlightRef.current = true;
     try {
@@ -193,6 +199,7 @@ export function useCaseInterview() {
         return {
           ok: false,
           errorField: res.code === "no_stance" ? "stance" : "draft",
+          errorCode: res.code,
           errorMessage: res.message,
         };
       }
@@ -205,20 +212,25 @@ export function useCaseInterview() {
 
   const submitRevision = useCallback((): {
     ok: boolean;
+    errorCode?: ReducerErrorCode;
     errorMessage?: string;
   } => {
     if (transitionInFlightRef.current) return { ok: false };
     const activeRun = storageRef.current.envelope.activeRun;
-    if (!activeRun) return { ok: false, errorMessage: CASE_COPY.unknownCase };
+    if (!activeRun) {
+      return { ok: false, errorCode: "run_mismatch", errorMessage: CASE_COPY.unknownCase };
+    }
     const spec = getCaseSpec(activeRun.caseId);
-    if (!spec) return { ok: false, errorMessage: CASE_COPY.unknownCase };
+    if (!spec) {
+      return { ok: false, errorCode: "run_mismatch", errorMessage: CASE_COPY.unknownCase };
+    }
 
     transitionInFlightRef.current = true;
     try {
       const res = submitRevisedDecision(activeRun, spec, {
         runId: activeRun.runId,
       });
-      if (!res.ok) return { ok: false, errorMessage: res.message };
+      if (!res.ok) return { ok: false, errorCode: res.code, errorMessage: res.message };
       commitEnvelope({ ...storageRef.current.envelope, activeRun: res.run });
       return { ok: true };
     } finally {
@@ -227,12 +239,20 @@ export function useCaseInterview() {
   }, [commitEnvelope]);
 
   const submitTransfer = useCallback(
-    (action: "answer" | "skip"): { ok: boolean; errorMessage?: string } => {
+    (action: "answer" | "skip"): {
+      ok: boolean;
+      errorCode?: ReducerErrorCode;
+      errorMessage?: string;
+    } => {
       if (transitionInFlightRef.current) return { ok: false };
       const activeRun = storageRef.current.envelope.activeRun;
-      if (!activeRun) return { ok: false, errorMessage: CASE_COPY.unknownCase };
+      if (!activeRun) {
+        return { ok: false, errorCode: "run_mismatch", errorMessage: CASE_COPY.unknownCase };
+      }
       const spec = getCaseSpec(activeRun.caseId);
-      if (!spec) return { ok: false, errorMessage: CASE_COPY.unknownCase };
+      if (!spec) {
+        return { ok: false, errorCode: "run_mismatch", errorMessage: CASE_COPY.unknownCase };
+      }
 
       transitionInFlightRef.current = true;
       try {
@@ -241,7 +261,7 @@ export function useCaseInterview() {
           action,
           completedAt: new Date().toISOString(),
         });
-        if (!res.ok) return { ok: false, errorMessage: res.message };
+        if (!res.ok) return { ok: false, errorCode: res.code, errorMessage: res.message };
         const nextEnvelope = upsertCompletedCaseRun(
           storageRef.current.envelope,
           res.run
@@ -267,18 +287,20 @@ export function useCaseInterview() {
         quote?: string;
         missing?: string;
       }
-    ): { ok: boolean; error?: string } => {
+    ): { ok: boolean; errorCode?: ReducerErrorCode; error?: string } => {
       const spec = getCaseSpec(caseId);
-      if (!spec) return { ok: false, error: CASE_COPY.unknownCase };
+      if (!spec) return { ok: false, errorCode: "run_mismatch", error: CASE_COPY.unknownCase };
       const list = storageRef.current.envelope.completedRuns[caseId] ?? [];
       const targetRun = list.find((run) => run.runId === runId);
-      if (!targetRun) return { ok: false, error: CASE_COPY.unknownCase };
+      if (!targetRun) {
+        return { ok: false, errorCode: "run_mismatch", error: CASE_COPY.unknownCase };
+      }
 
       const res = updateCriterionSelfRating(targetRun, spec, {
         runId,
         ...params,
       });
-      if (!res.ok) return { ok: false, error: res.message };
+      if (!res.ok) return { ok: false, errorCode: res.code, error: res.message };
       if (!res.changed) return { ok: true };
 
       const nextEnvelope = upsertCompletedCaseRun(

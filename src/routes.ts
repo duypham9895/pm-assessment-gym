@@ -1,7 +1,8 @@
-import { APP_NAME } from "./branding";
-import { CASE_BY_ID, getCaseSpec } from "./cases/catalog";
+import { getCaseSpec } from "./cases/catalog";
 import type { CaseId } from "./cases/types";
-import { TOPIC_LABELS } from "./questions";
+import { getLocalizedCaseSpec } from "./i18n/cases.vi";
+import type { Locale } from "./i18n/types";
+import { localizeRouteTitle } from "./i18n/ui";
 import type { FeedbackMode, SessionMode, Topic } from "./types";
 
 export type AppRoute =
@@ -214,20 +215,10 @@ export function parseRoute(
   return homeFallback("unknown_route");
 }
 
-export function titleForRoute(route: AppRoute): string {
-  if (route.kind === "home") return APP_NAME;
-  if (route.kind === "frameworks") return `Frameworks | ${APP_NAME}`;
-  if (route.kind === "sharedReview") return `Shared Review | ${APP_NAME}`;
-  if (route.kind === "results") return `Results | ${APP_NAME}`;
-  if (route.kind === "caseLibrary") return `Case Interview | ${APP_NAME}`;
-  if (route.kind === "caseDetail") {
-    return `${CASE_BY_ID[route.caseId].title} · Case Interview | ${APP_NAME}`;
-  }
-
-  const feedbackLabel = route.feedbackMode === "exam" ? "Exam" : "Practice";
-  if (route.mode === "full_mock") {
-    return `Full Mock - ${feedbackLabel} | ${APP_NAME}`;
-  }
-
-  return `${TOPIC_LABELS[route.topic ?? "product_analytics"]} Drill - ${feedbackLabel} | ${APP_NAME}`;
+export function titleForRoute(route: AppRoute, locale: Locale = "en"): string {
+  return localizeRouteTitle(
+    route,
+    locale,
+    (caseId) => getLocalizedCaseSpec(caseId, locale).title
+  );
 }

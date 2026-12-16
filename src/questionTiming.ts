@@ -1,4 +1,5 @@
-import { TOPIC_LABELS } from "./questions";
+import type { Locale } from "./i18n/types";
+import { formatTimingCaveat, getTopicLabel } from "./i18n/ui";
 import type { Question, QuestionReview, QuestionTimingMap } from "./types";
 
 export type TimingSummaryItem = {
@@ -89,12 +90,14 @@ export function buildTimingSummary({
   questionTimings,
   durationSeconds,
   timeLimitSeconds,
+  locale = "en",
 }: {
   questions: Question[];
   reviews: QuestionReview[];
   questionTimings?: QuestionTimingMap;
   durationSeconds: number;
   timeLimitSeconds?: number;
+  locale?: Locale;
 }): TimingSummary {
   if (!questionTimings || Object.keys(questionTimings).length === 0) {
     return {
@@ -103,7 +106,10 @@ export function buildTimingSummary({
       overInvestedQuestions: [],
       unansweredTimeExpired: false,
       unansweredCount: reviews.filter((review) => !review.chosenChoiceId).length,
-      pacingCaveat: "Timing is available for attempts submitted after pacing tracking was added.",
+      pacingCaveat: formatTimingCaveat(
+        { hasTiming: false, unansweredTimeExpired: false, overInvestedQuestions: [] },
+        locale
+      ),
     };
   }
 
@@ -114,7 +120,7 @@ export function buildTimingSummary({
     return {
       questionId: question.id,
       attemptQuestionNumber: index + 1,
-      topicLabel: TOPIC_LABELS[question.topic],
+      topicLabel: getTopicLabel(question.topic, locale),
       totalVisibleSeconds: timing?.totalVisibleSeconds ?? 0,
       estimatedSeconds: question.estimatedSeconds,
       answerChangeCount: timing?.answerChangeCount ?? 0,
@@ -139,11 +145,10 @@ export function buildTimingSummary({
     .sort((a, b) => b.totalVisibleSeconds - a.totalVisibleSeconds)
     .slice(0, 3);
 
-  const pacingCaveat = unansweredTimeExpired
-    ? "Pacing signal: time expired with unanswered questions, so separate concept gaps from completion strategy."
-    : overInvestedQuestions.length > 0
-      ? "Pacing signal: a few questions took materially longer than their target, so check whether the time bought accuracy."
-      : "Pacing signal: no major over-invested or time-expired pattern appears in this attempt.";
+  const pacingCaveat = formatTimingCaveat(
+    { hasTiming: true, unansweredTimeExpired, overInvestedQuestions },
+    locale
+  );
 
   return {
     hasTiming: true,

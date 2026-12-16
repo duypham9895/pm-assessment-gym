@@ -60,6 +60,7 @@ export function ModalOverlay({
 }) {
   useEffect(() => {
     const handleDocumentKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
       if (event.key !== "Escape") return;
       event.preventDefault();
       onClose();

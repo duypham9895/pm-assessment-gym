@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  CASE_UI,
+  getCaseCopy,
+  getDifficultyLabel,
+  getLocalizedCaseSpec,
+  getStageLabel,
+  localizeCaseError,
+  localizePersistenceError,
+} from "../i18n/cases.vi";
+import { useLocale } from "../i18n/LocaleContext";
 import { ModalOverlay, trapFocusInDialog } from "../ModalOverlay";
 import { projectCandidateCaseView } from "./catalog";
-import { CASE_COPY } from "./messages";
+import type { ReducerErrorCode } from "./reducer";
 import { CaseReviewPanel } from "./CaseReviewPanel";
 import type { CaseStorageState } from "./storage";
 import type {
@@ -30,9 +40,22 @@ type CaseWorkspaceViewProps = {
   onUpdateDraft: (stage: Exclude<CaseRun["stage"], "review">, draft: string) => void;
   onRevealFact: (factId: string) => { outcome: "revealed" | "focused" | "error"; message?: string };
   onRevealHint: () => void;
-  onSubmitInitial: () => { ok: boolean; errorField?: "stance" | "draft"; errorMessage?: string };
-  onSubmitRevision: () => { ok: boolean; errorMessage?: string };
-  onSubmitTransfer: (action: "answer" | "skip") => { ok: boolean; errorMessage?: string };
+  onSubmitInitial: () => {
+    ok: boolean;
+    errorField?: "stance" | "draft";
+    errorCode?: ReducerErrorCode;
+    errorMessage?: string;
+  };
+  onSubmitRevision: () => {
+    ok: boolean;
+    errorCode?: ReducerErrorCode;
+    errorMessage?: string;
+  };
+  onSubmitTransfer: (action: "answer" | "skip") => {
+    ok: boolean;
+    errorCode?: ReducerErrorCode;
+    errorMessage?: string;
+  };
   onSaveCriterionRating: (
     runId: string,
     params: {
@@ -42,22 +65,17 @@ type CaseWorkspaceViewProps = {
       quote?: string;
       missing?: string;
     }
-  ) => { ok: boolean; error?: string };
+  ) => { ok: boolean; errorCode?: ReducerErrorCode; error?: string };
   onUpdateTransferReview: (
     runId: string,
     transferReview: Exclude<TransferReview, "skipped">
   ) => void;
 };
 
-const STEPS: readonly { id: CaseRun["stage"]; label: string }[] = [
-  { id: "investigate", label: "Investigate" },
-  { id: "revise", label: "Defend & revise" },
-  { id: "transfer", label: "Transfer" },
-  { id: "review", label: "Review" },
-];
+const STEP_IDS: readonly CaseRun["stage"][] = ["investigate", "revise", "transfer", "review"];
 
 export function CaseWorkspaceView({
-  spec,
+  spec: baseSpec,
   storageState,
   viewingReviewRunId,
   themeToggle,
@@ -78,6 +96,12 @@ export function CaseWorkspaceView({
   onSaveCriterionRating,
   onUpdateTransferReview,
 }: CaseWorkspaceViewProps) {
+  const { locale } = useLocale();
+  const ui = CASE_UI[locale];
+  const copy = getCaseCopy(locale);
+  const spec = getLocalizedCaseSpec(baseSpec.id, locale);
+  const steps = STEP_IDS.map((id) => ({ id, label: getStageLabel(id, locale) }));
+
   const { envelope, incompatibleCaseIds, persistenceError } = storageState;
   const activeRun = envelope.activeRun;
   const isCurrentActive = activeRun?.caseId === spec.id;
@@ -87,8 +111,12 @@ export function CaseWorkspaceView({
     ? completedRuns.find((run) => run.runId === viewingReviewRunId)
     : undefined;
   const isIncompatible = incompatibleCaseIds.includes(spec.id);
+  const localizedPersistenceError = localizePersistenceError(persistenceError, locale);
 
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<{
+    code?: ReducerErrorCode;
+    fallback: string;
+  } | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState<null | "discard" | "replace">(null);
 
@@ -149,7 +177,7 @@ export function CaseWorkspaceView({
     );
   }
 
-  // Brief View (before Start case) — zero hidden facts, challenges, or solution in DOM
+  // Brief View (before Start case) - zero hidden facts, challenges, or solution in DOM
   if (!isCurrentActive || !activeRun) {
     const latestCompleted = completedRuns[0];
     return (
@@ -157,23 +185,23 @@ export function CaseWorkspaceView({
         <header className="top-header">
           <div>
             <p className="case-meta-line">
-              {spec.difficulty === "hard" ? "Hard" : "Medium"} · {spec.skill}
+              {getDifficultyLabel(spec.difficulty, locale)} · {spec.skill}
             </p>
             <h1 className="case-title-display">{spec.title}</h1>
           </div>
           <div className="header-actions">
             {themeToggle}
             <button type="button" className="secondary-button" onClick={onBackToLibrary}>
-              Case library
+              {ui.caseLibraryButton}
             </button>
           </div>
         </header>
 
-        {persistenceError && (
+        {localizedPersistenceError && (
           <section className="panel case-notice case-notice--warning" role="alert">
             <div>
-              <strong>Storage notice</strong>
-              <p>{persistenceError}</p>
+              <strong>{ui.storageNoticeHeading}</strong>
+              <p>{localizedPersistenceError}</p>
             </div>
           </section>
         )}
@@ -181,15 +209,15 @@ export function CaseWorkspaceView({
         {isIncompatible && (
           <section className="panel case-notice case-notice--warning" role="alert">
             <div>
-              <strong>Incompatible saved case</strong>
-              <p>{CASE_COPY.incompatibleCase}</p>
+              <strong>{ui.incompatibleHeading}</strong>
+              <p>{copy.incompatibleCase}</p>
             </div>
             <button
               type="button"
               className="secondary-button compact-button"
               onClick={() => onDiscardIncompatible(spec.id)}
             >
-              Discard saved record
+              {ui.discardSavedRecord}
             </button>
           </section>
         )}
@@ -197,11 +225,8 @@ export function CaseWorkspaceView({
         {hasDifferentActiveRun && activeRun && (
           <section className="panel case-notice case-notice--info" role="status">
             <div>
-              <strong>Another case is in progress in this tab</strong>
-              <p>
-                Finish or discard your active attempt before starting this case. Opening an
-                earlier review does not discard your active draft.
-              </p>
+              <strong>{ui.anotherCaseHeading}</strong>
+              <p>{ui.anotherCaseBody}</p>
             </div>
             <div className="case-notice-actions">
               <button
@@ -209,7 +234,7 @@ export function CaseWorkspaceView({
                 className="primary-button compact-button"
                 onClick={() => onOpenCase(activeRun.caseId)}
               >
-                Resume current case
+                {ui.resumeCurrentCase}
               </button>
               <button
                 ref={discardOpenerRef}
@@ -217,22 +242,21 @@ export function CaseWorkspaceView({
                 className="secondary-button compact-button case-danger-button"
                 onClick={() => openDiscardDialog("replace")}
               >
-                Discard and start
+                {ui.discardAndStart}
               </button>
             </div>
           </section>
         )}
 
         <section className="panel case-brief-panel">
-          <h2>How this exercise works</h2>
+          <h2>{ui.howWorksHeading}</h2>
           <p>{spec.briefSummary}</p>
           <ol className="case-brief-steps">
-            <li>Ask Engineering or Analytics for missing facts before locking a decision.</li>
-            <li>Choose the closest operational stance and write your provisional recommendation.</li>
-            <li>Respond to one follow-up challenge, then tackle a transfer question.</li>
-            <li>Compare your initial and revised answers against the rubric.</li>
+            {ui.howWorksSteps.map((stepText) => (
+              <li key={stepText}>{stepText}</li>
+            ))}
           </ol>
-          <p className="case-muted-copy">{CASE_COPY.tabStorageNotice}</p>
+          <p className="case-muted-copy">{copy.tabStorageNotice}</p>
 
           <div className="case-brief-actions">
             {!hasDifferentActiveRun && (
@@ -242,7 +266,7 @@ export function CaseWorkspaceView({
                 disabled={isIncompatible}
                 onClick={() => onStartCase(spec.id)}
               >
-                {latestCompleted ? "Try again" : "Start case"}
+                {latestCompleted ? ui.tryAgain : ui.startCase}
               </button>
             )}
             {latestCompleted && (
@@ -251,7 +275,7 @@ export function CaseWorkspaceView({
                 className="secondary-button"
                 onClick={() => onOpenReview(latestCompleted.runId)}
               >
-                Review
+                {ui.reviewButton}
               </button>
             )}
           </div>
@@ -265,11 +289,8 @@ export function CaseWorkspaceView({
             onClose={closeDiscardDialog}
             onKeyDown={(event) => trapFocusInDialog(event, discardDialogRef.current)}
           >
-            <h2 id="replace-active-case-title">Discard active case and start this one?</h2>
-            <p>
-              Your unfinished draft and requested facts in the other case will be removed.
-              Completed reviews stay untouched.
-            </p>
+            <h2 id="replace-active-case-title">{ui.replaceModalTitle}</h2>
+            <p>{ui.replaceModalBody}</p>
             <div className="case-dialog-actions">
               <button
                 ref={cancelDiscardRef}
@@ -277,7 +298,7 @@ export function CaseWorkspaceView({
                 className="secondary-button"
                 onClick={closeDiscardDialog}
               >
-                Cancel
+                {ui.cancel}
               </button>
               <button
                 type="button"
@@ -287,7 +308,7 @@ export function CaseWorkspaceView({
                   onStartCase(spec.id, true);
                 }}
               >
-                Discard and start
+                {ui.discardAndStart}
               </button>
             </div>
           </ModalOverlay>
@@ -303,22 +324,25 @@ export function CaseWorkspaceView({
     const res = onRevealFact(factId);
     const targetFact = spec.facts.find((fact) => fact.id === factId);
     if (res.outcome === "revealed" && targetFact) {
-      setLiveAnnouncement(`Revealed information for ${targetFact.question}: ${targetFact.response}`);
+      setLiveAnnouncement(ui.announcedFact(targetFact.question, targetFact.response));
     } else if (res.outcome === "focused" && targetFact) {
-      setLiveAnnouncement(`Focused existing answer for ${targetFact.question}.`);
+      setLiveAnnouncement(ui.focusedFact(targetFact.question));
       factCardRefs.current[factId]?.focus();
     }
   };
 
   const handleHintClick = () => {
     onRevealHint();
-    setLiveAnnouncement(`Hint revealed: ${spec.hint}`);
+    setLiveAnnouncement(ui.announcedHint(spec.hint));
   };
 
   const handleInitialSubmit = () => {
     const res = onSubmitInitial();
     if (!res.ok) {
-      setValidationError(res.errorMessage ?? CASE_COPY.emptyAnswer);
+      setValidationError({
+        code: res.errorCode,
+        fallback: res.errorMessage ?? copy.emptyAnswer,
+      });
       if (res.errorField === "stance") {
         const firstRadio = stanceGroupRef.current?.querySelector<HTMLInputElement>("input[type='radio']");
         firstRadio?.focus();
@@ -333,7 +357,10 @@ export function CaseWorkspaceView({
   const handleRevisionSubmit = () => {
     const res = onSubmitRevision();
     if (!res.ok) {
-      setValidationError(res.errorMessage ?? CASE_COPY.emptyAnswer);
+      setValidationError({
+        code: res.errorCode,
+        fallback: res.errorMessage ?? copy.emptyAnswer,
+      });
       textareaRef.current?.focus();
       return;
     }
@@ -343,28 +370,34 @@ export function CaseWorkspaceView({
   const handleTransferSubmit = (action: "answer" | "skip") => {
     const res = onSubmitTransfer(action);
     if (!res.ok) {
-      setValidationError(res.errorMessage ?? CASE_COPY.emptyTransfer);
+      setValidationError({
+        code: res.errorCode,
+        fallback: res.errorMessage ?? copy.emptyTransfer,
+      });
       textareaRef.current?.focus();
       return;
     }
     setValidationError(null);
   };
 
-  const stageIdx = STEPS.findIndex((step) => step.id === activeRun.stage);
+  const displayedError = validationError
+    ? localizeCaseError(validationError.code, validationError.fallback, locale)
+    : null;
+  const stageIdx = steps.findIndex((step) => step.id === activeRun.stage);
 
   return (
     <div className="stack case-stack">
       <header className="top-header">
         <div>
           <p className="case-meta-line">
-            Step {stageIdx + 1} of 4 · {STEPS[stageIdx]?.label}
+            {ui.stepMeta(stageIdx + 1, steps[stageIdx]?.label ?? "")}
           </p>
           <h1 className="case-title-display">{spec.title}</h1>
         </div>
         <div className="header-actions">
           {themeToggle}
           <button type="button" className="secondary-button" onClick={onBackToLibrary}>
-            Case library
+            {ui.caseLibraryButton}
           </button>
           <button
             ref={discardOpenerRef}
@@ -372,14 +405,14 @@ export function CaseWorkspaceView({
             className="secondary-button case-danger-button"
             onClick={() => openDiscardDialog("discard")}
           >
-            Discard case
+            {ui.discardCase}
           </button>
         </div>
       </header>
 
-      <nav className="case-stepper" aria-label="Case interview steps">
+      <nav className="case-stepper" aria-label={ui.stepperAria}>
         <ol>
-          {STEPS.map((step, index) => {
+          {steps.map((step, index) => {
             const state =
               index < stageIdx ? "done" : index === stageIdx ? "current" : "upcoming";
             return (
@@ -396,11 +429,11 @@ export function CaseWorkspaceView({
         </ol>
       </nav>
 
-      {persistenceError && (
+      {localizedPersistenceError && (
         <section className="panel case-notice case-notice--warning" role="alert">
           <div>
-            <strong>Storage notice</strong>
-            <p>{persistenceError}</p>
+            <strong>{ui.storageNoticeHeading}</strong>
+            <p>{localizedPersistenceError}</p>
           </div>
         </section>
       )}
@@ -411,7 +444,7 @@ export function CaseWorkspaceView({
 
       {activeRun.stage !== "transfer" && (
         <section className="panel case-prompt-panel" aria-labelledby="case-brief-prompt-heading">
-          <h2 id="case-brief-prompt-heading">Incident brief</h2>
+          <h2 id="case-brief-prompt-heading">{ui.incidentBriefHeading}</h2>
           {viewModel.promptParagraphs.map((paragraph, idx) => (
             <p key={idx}>{paragraph}</p>
           ))}
@@ -421,7 +454,7 @@ export function CaseWorkspaceView({
               className="case-table-scroll"
               role="region"
               tabIndex={0}
-              aria-label="Checkout attempt metrics"
+              aria-label={ui.metricsRegionAria}
             >
               <table className="case-data-table">
                 <thead>
@@ -464,10 +497,8 @@ export function CaseWorkspaceView({
       {activeRun.stage !== "transfer" && (
         <section className="panel case-discovery-panel" aria-labelledby="case-ask-heading">
           <div className="section-heading">
-            <h2 id="case-ask-heading">Ask for information</h2>
-            <span>
-              {revealedFacts.length}/{viewModel.factButtons.length} requested
-            </span>
+            <h2 id="case-ask-heading">{ui.askHeading}</h2>
+            <span>{ui.requestedCounter(revealedFacts.length, viewModel.factButtons.length)}</span>
           </div>
 
           <div className="case-fact-buttons">
@@ -480,14 +511,14 @@ export function CaseWorkspaceView({
               >
                 <span>{fact.question}</span>
                 {fact.revealed && (
-                  <span className="case-fact-state">Requested</span>
+                  <span className="case-fact-state">{ui.requestedBadge}</span>
                 )}
               </button>
             ))}
           </div>
 
           {revealedFacts.length > 0 && (
-            <div className="case-revealed-list" aria-label="Revealed case facts">
+            <div className="case-revealed-list" aria-label={ui.revealedFactsAria}>
               {revealedFacts.map((fact) => (
                 <article
                   key={fact.id}
@@ -500,7 +531,7 @@ export function CaseWorkspaceView({
                   <div className="case-reveal-head">
                     <h3>{fact.question}</h3>
                     <span>
-                      {fact.phase === "investigate" ? "Initial phase" : "Revision phase"}
+                      {fact.phase === "investigate" ? ui.phaseInitial : ui.phaseRevision}
                     </span>
                   </div>
                   <p>{fact.response}</p>
@@ -516,16 +547,16 @@ export function CaseWorkspaceView({
                 className="secondary-button"
                 onClick={handleHintClick}
               >
-                Get a hint
+                {ui.getHintButton}
               </button>
             ) : (
               <div className="case-hint-card">
                 <strong>
-                  Hint (
-                  {viewModel.revealedHint.phase === "investigate"
-                    ? "Initial phase"
-                    : "Revision phase"}
-                  )
+                  {ui.hintTitle(
+                    viewModel.revealedHint.phase === "investigate"
+                      ? ui.phaseInitial
+                      : ui.phaseRevision
+                  )}
                 </strong>
                 <p>{viewModel.revealedHint.text}</p>
               </div>
@@ -537,13 +568,13 @@ export function CaseWorkspaceView({
       {activeRun.stage === "investigate" && (
         <section className="panel case-response-panel">
           <h2 ref={phaseHeadingRef} tabIndex={-1}>
-            Initial recommendation
+            {ui.initialHeading}
           </h2>
-          <p>{CASE_COPY.candidateInstruction}</p>
-          <p className="case-privacy-note">{CASE_COPY.privacyReminder}</p>
+          <p>{copy.candidateInstruction}</p>
+          <p className="case-privacy-note">{copy.privacyReminder}</p>
 
           <fieldset ref={stanceGroupRef} className="case-stance-fieldset">
-            <legend>Closest operational stance</legend>
+            <legend>{ui.stanceLegend}</legend>
             <div className="case-stance-list">
               {viewModel.stances.map((stance) => (
                 <label
@@ -569,7 +600,7 @@ export function CaseWorkspaceView({
           </fieldset>
 
           <div className="case-answer-field">
-            <label htmlFor="case-initial-answer">Your recommendation</label>
+            <label htmlFor="case-initial-answer">{ui.yourRecLabel}</label>
             <textarea
               ref={textareaRef}
               id="case-initial-answer"
@@ -581,14 +612,14 @@ export function CaseWorkspaceView({
                 }
                 onUpdateDraft("investigate", event.target.value);
               }}
-              placeholder="Write your recommendation, the evidence behind it, and what would change your mind."
-              aria-describedby={validationError ? "case-form-error" : undefined}
+              placeholder={ui.yourRecPlaceholder}
+              aria-describedby={displayedError ? "case-form-error" : undefined}
             />
           </div>
 
-          {validationError && (
+          {displayedError && (
             <p id="case-form-error" className="case-inline-error" role="alert">
-              {validationError}
+              {displayedError}
             </p>
           )}
 
@@ -598,7 +629,7 @@ export function CaseWorkspaceView({
               className="primary-button"
               onClick={handleInitialSubmit}
             >
-              Submit recommendation
+              {ui.submitRecButton}
             </button>
           </div>
         </section>
@@ -607,12 +638,12 @@ export function CaseWorkspaceView({
       {activeRun.stage === "revise" && (
         <section className="panel case-response-panel">
           <h2 ref={phaseHeadingRef} tabIndex={-1}>
-            Defend and revise
+            {ui.reviseHeading}
           </h2>
 
           <div className="case-locked-initial">
             <p className="case-field-label">
-              Locked initial stance:{" "}
+              {ui.lockedInitialStance}:{" "}
               <strong>
                 {spec.stances.find((s) => s.id === activeRun.stance)?.label}
               </strong>
@@ -621,15 +652,14 @@ export function CaseWorkspaceView({
           </div>
 
           <div className="case-challenge-box">
-            <strong>Follow-up challenge</strong>
+            <strong>{ui.followUpChallenge}</strong>
             <p>{viewModel.challengeText}</p>
           </div>
 
           <div className="case-answer-field">
-            <label htmlFor="case-revision-answer">Revised recommendation</label>
+            <label htmlFor="case-revision-answer">{ui.revisedRecLabel}</label>
             <p className="case-muted-copy">
-              Answer the challenge and update your decision, or defend your original call with
-              stronger evidence. {CASE_COPY.privacyReminder}
+              {ui.revisedRecHelp} {copy.privacyReminder}
             </p>
             <textarea
               ref={textareaRef}
@@ -642,14 +672,14 @@ export function CaseWorkspaceView({
                 }
                 onUpdateDraft("revise", event.target.value);
               }}
-              placeholder="Write your revised recommendation in English or Vietnamese."
-              aria-describedby={validationError ? "case-form-error" : undefined}
+              placeholder={ui.revisedRecPlaceholder}
+              aria-describedby={displayedError ? "case-form-error" : undefined}
             />
           </div>
 
-          {validationError && (
+          {displayedError && (
             <p id="case-form-error" className="case-inline-error" role="alert">
-              {validationError}
+              {displayedError}
             </p>
           )}
 
@@ -659,7 +689,7 @@ export function CaseWorkspaceView({
               className="primary-button"
               onClick={handleRevisionSubmit}
             >
-              Submit revision
+              {ui.submitRevisionButton}
             </button>
           </div>
         </section>
@@ -668,13 +698,13 @@ export function CaseWorkspaceView({
       {activeRun.stage === "transfer" && (
         <section className="panel case-response-panel">
           <h2 ref={phaseHeadingRef} tabIndex={-1}>
-            Transfer question
+            {ui.transferHeading}
           </h2>
           <p className="case-transfer-prompt">{viewModel.transferQuestion}</p>
-          <p className="case-privacy-note">{CASE_COPY.privacyReminder}</p>
+          <p className="case-privacy-note">{copy.privacyReminder}</p>
 
           <div className="case-answer-field">
-            <label htmlFor="case-transfer-answer">Your transfer response</label>
+            <label htmlFor="case-transfer-answer">{ui.transferLabel}</label>
             <textarea
               ref={textareaRef}
               id="case-transfer-answer"
@@ -686,14 +716,14 @@ export function CaseWorkspaceView({
                 }
                 onUpdateDraft("transfer", event.target.value);
               }}
-              placeholder="Explain the principle or measurement you would apply here."
-              aria-describedby={validationError ? "case-form-error" : undefined}
+              placeholder={ui.transferPlaceholder}
+              aria-describedby={displayedError ? "case-form-error" : undefined}
             />
           </div>
 
-          {validationError && (
+          {displayedError && (
             <p id="case-form-error" className="case-inline-error" role="alert">
-              {validationError}
+              {displayedError}
             </p>
           )}
 
@@ -703,14 +733,14 @@ export function CaseWorkspaceView({
               className="secondary-button"
               onClick={() => handleTransferSubmit("skip")}
             >
-              Skip this question
+              {ui.skipQuestion}
             </button>
             <button
               type="button"
               className="primary-button"
               onClick={() => handleTransferSubmit("answer")}
             >
-              Submit response
+              {ui.submitResponse}
             </button>
           </div>
         </section>
@@ -724,11 +754,8 @@ export function CaseWorkspaceView({
           onClose={closeDiscardDialog}
           onKeyDown={(event) => trapFocusInDialog(event, discardDialogRef.current)}
         >
-          <h2 id="discard-active-case-title">Discard this active attempt?</h2>
-          <p>
-            Your current draft and requested facts for this case will be removed. Completed
-            reviews and timed MCQ attempts stay untouched.
-          </p>
+          <h2 id="discard-active-case-title">{ui.discardModalTitle}</h2>
+          <p>{ui.discardModalBody}</p>
           <div className="case-dialog-actions">
             <button
               ref={cancelDiscardRef}
@@ -736,7 +763,7 @@ export function CaseWorkspaceView({
               className="secondary-button"
               onClick={closeDiscardDialog}
             >
-              Cancel
+              {ui.cancel}
             </button>
             <button
               type="button"
@@ -746,7 +773,7 @@ export function CaseWorkspaceView({
                 onDiscardActiveCase();
               }}
             >
-              Confirm discard
+              {ui.confirmDiscard}
             </button>
           </div>
         </ModalOverlay>

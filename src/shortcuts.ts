@@ -130,7 +130,7 @@ export function getGlobalShortcutAction(
   event: KeyboardEvent,
   options: { shortcutModeEnabled: boolean }
 ): ShortcutAction | null {
-  if (event.metaKey || event.ctrlKey || event.altKey) return null;
+  if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return null;
   if (isEditableShortcutTarget(event.target) || isModalShortcutTarget(event.target)) return null;
 
   if (event.shiftKey && event.key === "ArrowRight") return { type: "nextUnanswered" };
