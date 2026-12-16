@@ -3,6 +3,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "validate:questions": "node scripts/validate-question-bank.mjs",
+    "validate:i18n": "node scripts/validate-i18n.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",

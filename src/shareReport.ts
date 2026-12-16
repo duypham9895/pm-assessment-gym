@@ -1,5 +1,17 @@
 import { APP_NAME, isSupportedAppName, type SupportedAppName } from "./branding";
-import { TOPIC_LABELS, TOPIC_ORDER } from "./questions";
+import { formatLocaleDateTime, formatLocaleDuration } from "./i18n/format";
+import type { Locale } from "./i18n/types";
+import {
+  getConfidenceName,
+  getDifficultyLabel,
+  getFeedbackModeLabel,
+  getModeLabel,
+  getPriorityReasonLabel,
+  getTestConditionOptions,
+  getTopicLabel,
+  localizeShareReportStrings,
+} from "./i18n/ui";
+import { TOPIC_ORDER } from "./questions";
 import { buildTimingSummary, type TimingSummary } from "./questionTiming";
 import type {
   ChoiceId,
@@ -137,20 +149,14 @@ export type ParseShareReviewPacketResult =
   | { ok: true; packet: ShareReviewPacket }
   | { ok: false; message: string };
 
-const TEST_CONDITION_LABELS: Record<ShareCandidateContext["testConditions"], string> = {
-  timed_uninterrupted: "Timed and uninterrupted",
-  timed_interrupted: "Timed but interrupted",
-  untimed_or_paused: "Untimed or paused",
-  practice_learning: "Practice / learning pass",
-};
-
-const REVIEWER_PROMPTS = [
-  "What is the highest-risk reasoning pattern you see?",
-  "Which one PM habit should I practice next?",
-  "Which missed question best represents my real interview risk?",
-  "Would you change my next drill plan?",
-  "What would you ask me in a live debrief?",
-];
+function testConditionLabel(
+  condition: ShareCandidateContext["testConditions"],
+  locale: Locale
+): string {
+  return (
+    getTestConditionOptions(locale).find((opt) => opt.value === condition)?.label ?? condition
+  );
+}
 
 function confidenceText(confidence: Confidence) {
   if (confidence === 1) return "Guessing" as const;
@@ -158,21 +164,16 @@ function confidenceText(confidence: Confidence) {
   return "Unsure" as const;
 }
 
-function modeText(mode: SessionMode) {
-  return mode === "full_mock" ? "Full Mock" : "Topic Drill";
-}
-
-function feedbackText(mode: "exam" | "practice") {
-  return mode === "exam" ? "Exam" : "Practice";
-}
-
-export function getDefaultShareContext(attempt: Attempt): ShareCandidateContext {
+export function getDefaultShareContext(
+  attempt: Attempt,
+  locale: Locale = "en"
+): ShareCandidateContext {
+  const copy = localizeShareReportStrings(locale);
   return {
     identityMode: "anonymous",
     displayLabel: "",
-    targetRoleOrAssessment: "PM analytical assessment practice",
-    feedbackRequest:
-      "Review my PM reasoning risk and the next practice step I should take.",
+    targetRoleOrAssessment: copy.defaultTarget,
+    feedbackRequest: copy.defaultFeedbackRequest,
     testConditions:
       attempt.feedbackMode === "practice" ? "practice_learning" : "timed_uninterrupted",
     deadline: "",
@@ -180,22 +181,6 @@ export function getDefaultShareContext(attempt: Attempt): ShareCandidateContext 
     selfAssessment: "",
     seniorQuestion: "",
   };
-}
-
-function formatDuration(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
-}
-
-function formatDateTime(isoDate: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(isoDate));
 }
 
 function getChoiceText(question: Question, choiceId?: ChoiceId) {
@@ -218,7 +203,12 @@ function getTimeLimit(attempt: Attempt) {
   return attempt.timeLimitSeconds ?? (attempt.mode === "full_mock" ? 30 * 60 : attempt.questionIds.length * 90);
 }
 
-function buildTopicDiagnostics(reviews: QuestionReview[], attempt: Attempt) {
+function buildTopicDiagnostics(
+  reviews: QuestionReview[],
+  attempt: Attempt,
+  locale: Locale
+) {
+  const copy = localizeShareReportStrings(locale);
   return TOPIC_ORDER.flatMap((topic) => {
     const topicReviews = reviews.filter((review) => review.topic === topic);
     const score = attempt.score.topicBreakdown[topic];
@@ -233,7 +223,7 @@ function buildTopicDiagnostics(reviews: QuestionReview[], attempt: Attempt) {
     return [
       {
         topic,
-        label: TOPIC_LABELS[topic],
+        label: getTopicLabel(topic, locale),
         correct: score.correct,
         total: score.total,
         percent: score.percent,
@@ -243,8 +233,8 @@ function buildTopicDiagnostics(reviews: QuestionReview[], attempt: Attempt) {
         missedConceptTags,
         sampleSizeCaveat:
           attempt.mode === "full_mock"
-            ? `${score.total}-question topic sample; treat as a signal, not a diagnosis.`
-            : `${score.total}-question drill sample; use with the missed prompts and tags.`,
+            ? copy.topicCaveatMock(score.total)
+            : copy.topicCaveatDrill(score.total),
       },
     ];
   });
@@ -293,12 +283,14 @@ function buildPriorityMistakes({
   questionTimings,
   weakestTopic,
   detailPreset,
+  locale,
 }: {
   reviews: QuestionReview[];
   questions: Question[];
   questionTimings?: QuestionTimingMap;
   weakestTopic?: Topic;
   detailPreset: ShareDetailPreset;
+  locale: Locale;
 }): ShareMistakeEvidence[] {
   const questionById = new Map(questions.map((question) => [question.id, question]));
   const indexById = new Map(questions.map((question, index) => [question.id, index + 1]));
@@ -315,7 +307,7 @@ function buildPriorityMistakes({
         questionId: review.questionId,
         attemptQuestionNumber: indexById.get(review.questionId) ?? 0,
         topic: review.topic,
-        topicLabel: TOPIC_LABELS[review.topic],
+        topicLabel: getTopicLabel(review.topic, locale),
         difficulty: question.difficulty,
         conceptTags: review.conceptTags,
         estimatedSeconds: question.estimatedSeconds,
@@ -346,23 +338,28 @@ function buildPriorityMistakes({
     });
 }
 
-function buildNextPlan(attempt: Attempt, topics: ShareTopicDiagnostic[]): ShareNextPlan {
+function buildNextPlan(
+  attempt: Attempt,
+  topics: ShareTopicDiagnostic[],
+  locale: Locale
+): ShareNextPlan {
+  const copy = localizeShareReportStrings(locale);
   const weakestLabel = attempt.score.weakestTopic
-    ? TOPIC_LABELS[attempt.score.weakestTopic]
-    : "the weakest visible topic";
+    ? getTopicLabel(attempt.score.weakestTopic, locale)
+    : copy.weakestTopicFallback;
   const topMissedTags = uniqueByFrequency(
     topics.flatMap((topic) => topic.missedConceptTags)
   ).slice(0, 2);
 
   return {
     weakestDrill: attempt.score.weakestTopic
-      ? `Drill ${weakestLabel} in Practice mode, then return to a timed mock.`
-      : "Run another Full Mock Exam to check whether the baseline holds.",
+      ? copy.weakestDrill(weakestLabel)
+      : copy.holdBaselineDrill,
     reviewFocus: topMissedTags.length
-      ? `Senior review focus: ${topMissedTags.join(", ")}.`
-      : "Senior review focus: explain the reasoning behind the highest-risk misses.",
-    frameworkRefresh: `Refresh the ${weakestLabel} checklist before the next timed set.`,
-    nextMock: "Retake a Full Mock Exam after one focused drill and review pass.",
+      ? copy.reviewFocusWithTags(topMissedTags)
+      : copy.reviewFocusFallback,
+    frameworkRefresh: copy.frameworkRefresh(weakestLabel),
+    nextMock: copy.nextMock,
   };
 }
 
@@ -373,6 +370,7 @@ export function buildShareReviewPacket({
   context,
   options,
   createdAt = new Date().toISOString(),
+  locale = "en",
 }: {
   attempt: Attempt;
   questions: Question[];
@@ -380,22 +378,25 @@ export function buildShareReviewPacket({
   context: ShareCandidateContext;
   options: ShareReportOptions;
   createdAt?: string;
+  locale?: Locale;
 }): ShareReviewPacket {
+  const copy = localizeShareReportStrings(locale);
   const answeredCount = reviews.filter((review) => review.chosenChoiceId).length;
   const unansweredCount = reviews.length - answeredCount;
   const timeLimitSeconds = getTimeLimit(attempt);
-  const topics = buildTopicDiagnostics(reviews, attempt);
+  const topics = buildTopicDiagnostics(reviews, attempt, locale);
   const confidence = buildConfidenceDiagnostic(reviews);
   const displayLabel =
     context.identityMode === "display_label" && context.displayLabel?.trim()
       ? context.displayLabel.trim()
-      : "Anonymous candidate";
+      : copy.anonymous;
   const timing = buildTimingSummary({
     questions,
     reviews,
     questionTimings: attempt.questionTimings,
     durationSeconds: attempt.durationSeconds,
     timeLimitSeconds,
+    locale,
   });
 
   const correctReviews = reviews.filter((review) => review.isCorrect);
@@ -409,17 +410,12 @@ export function buildShareReviewPacket({
       8
     ),
   };
-  const nextPlan = buildNextPlan(attempt, topics);
+  const nextPlan = buildNextPlan(attempt, topics, locale);
   const caveats = [
-    "This is a practice artifact, not a validated hiring score.",
-    "Topic subscores use small samples; treat them as review signals.",
-    ...(attempt.feedbackMode === "practice"
-      ? ["Practice mode results are less exam-like because feedback appears during the attempt."]
-      : []),
-    ...(options.detailPreset === "senior_brief"
-      ? ["This packet may include question content and answer explanations. Share only with a trusted reviewer."]
-      : ["Safe Summary omits full prompts, answer text, and explanations."]
-    ),
+    copy.caveatNotHiring,
+    copy.caveatSmallSample,
+    ...(attempt.feedbackMode === "practice" ? [copy.caveatPracticeMode] : []),
+    options.detailPreset === "senior_brief" ? copy.caveatSeniorBrief : copy.caveatSafeSummary,
     timing.pacingCaveat,
   ];
 
@@ -454,7 +450,7 @@ export function buildShareReviewPacket({
       highConfidenceWrongCount: confidence.falseConfidenceCount,
       weakestTopic: attempt.score.weakestTopic,
       weakestTopicLabel: attempt.score.weakestTopic
-        ? TOPIC_LABELS[attempt.score.weakestTopic]
+        ? getTopicLabel(attempt.score.weakestTopic, locale)
         : undefined,
     },
     topics,
@@ -466,10 +462,11 @@ export function buildShareReviewPacket({
       questionTimings: attempt.questionTimings,
       weakestTopic: attempt.score.weakestTopic,
       detailPreset: options.detailPreset,
+      locale,
     }),
     correctSummary,
     nextPlan,
-    reviewerPrompts: REVIEWER_PROMPTS,
+    reviewerPrompts: copy.reviewerPrompts,
     caveats,
   };
 }
@@ -482,159 +479,238 @@ function listItem(label: string, value?: string) {
   return value?.trim() ? `- ${label}: ${value.trim()}` : undefined;
 }
 
-function renderTimingMarkdown(timing?: TimingSummary) {
+function renderTimingMarkdown(timing: TimingSummary | undefined, locale: Locale) {
   if (!timing) return "";
+  const copy = localizeShareReportStrings(locale);
+  const isVi = locale === "vi";
 
   const slowest = timing.slowestMisses.length
     ? timing.slowestMisses
-        .map(
-          (item) =>
-            `- Q${item.attemptQuestionNumber} ${item.topicLabel}: ${formatDuration(
-              item.totalVisibleSeconds
-            )} visible, ${item.answerChangeCount} answer change${
-              item.answerChangeCount === 1 ? "" : "s"
-            }`
+        .map((item) =>
+          isVi
+            ? `- Câu ${item.attemptQuestionNumber} ${item.topicLabel}: xem ${formatLocaleDuration(
+                item.totalVisibleSeconds,
+                "vi"
+              )}, ${item.answerChangeCount} lần đổi đáp án`
+            : `- Q${item.attemptQuestionNumber} ${item.topicLabel}: ${formatLocaleDuration(
+                item.totalVisibleSeconds,
+                "en"
+              )} visible, ${item.answerChangeCount} answer change${
+                item.answerChangeCount === 1 ? "" : "s"
+              }`
         )
         .join("\n")
-    : "- No missed-question timing signal.";
+    : isVi
+      ? "- Không ghi nhận tín hiệu kẹt giờ ở câu sai."
+      : "- No missed-question timing signal.";
   const overInvested = timing.overInvestedQuestions.length
     ? timing.overInvestedQuestions
-        .map(
-          (item) =>
-            `- Q${item.attemptQuestionNumber} ${item.topicLabel}: ${formatDuration(
-              item.totalVisibleSeconds
-            )} vs ${item.estimatedSeconds}s target`
+        .map((item) =>
+          isVi
+            ? `- Câu ${item.attemptQuestionNumber} ${item.topicLabel}: ${formatLocaleDuration(
+                item.totalVisibleSeconds,
+                "vi"
+              )} so với mục tiêu ${item.estimatedSeconds} giây`
+            : `- Q${item.attemptQuestionNumber} ${item.topicLabel}: ${formatLocaleDuration(
+                item.totalVisibleSeconds,
+                "en"
+              )} vs ${item.estimatedSeconds}s target`
         )
         .join("\n")
-    : "- No major over-invested questions.";
+    : isVi
+      ? "- Không có câu nào vượt ngưỡng thời gian mục tiêu."
+      : "- No major over-invested questions.";
 
-  return `## Timing Review
-- Unanswered/time-expired signal: ${
-    timing.unansweredTimeExpired ? "Time expired with unanswered questions" : "No time-expired unanswered signal"
+  return `## ${copy.timingHeading}
+- ${
+    isVi ? "Tín hiệu hết giờ khi chưa xong" : "Unanswered/time-expired signal"
+  }: ${
+    timing.unansweredTimeExpired
+      ? isVi
+        ? "Hết giờ khi vẫn còn câu chưa trả lời"
+        : "Time expired with unanswered questions"
+      : isVi
+        ? "Không có câu bỏ trống do hết giờ"
+        : "No time-expired unanswered signal"
   }
-- Pacing caveat: ${timing.pacingCaveat}
+- ${isVi ? "Lưu ý nhịp độ" : "Pacing caveat"}: ${timing.pacingCaveat}
 
-### Slowest Missed Questions
+### ${copy.slowestMissedHeading}
 ${slowest}
 
-### Over-Invested Questions
+### ${copy.overInvestedHeading}
 ${overInvested}
 `;
 }
 
-export function renderShareReviewMarkdown(packet: ShareReviewPacket): string {
-  const detailLabel = packet.detailPreset === "senior_brief" ? "Senior Brief" : "Safe Summary";
+export function renderShareReviewMarkdown(
+  packet: ShareReviewPacket,
+  locale: Locale = "en"
+): string {
+  const copy = localizeShareReportStrings(locale);
+  const isVi = locale === "vi";
+  const detailLabel =
+    packet.detailPreset === "senior_brief"
+      ? isVi
+        ? "Bản đầy đủ cho Mentor"
+        : "Senior Brief"
+      : isVi
+        ? "Tóm tắt an toàn"
+        : "Safe Summary";
   const topTags = packet.topics.flatMap((topic) => topic.missedConceptTags).slice(0, 5);
   const topicRows = packet.topics
     .map(
       (topic) =>
-        `| ${escapeTableCell(topic.label)} | ${topic.correct} | ${topic.total} | ${topic.percent}% | ${topic.confidentWrong} | ${escapeTableCell(
-          topic.missedConceptTags.join(", ") || "None"
+        `| ${escapeTableCell(getTopicLabel(topic.topic, locale))} | ${topic.correct} | ${topic.total} | ${topic.percent}% | ${topic.confidentWrong} | ${escapeTableCell(
+          topic.missedConceptTags.join(", ") || copy.none
         )} |`
     )
     .join("\n");
   const confidenceRows = packet.confidence.rows
     .map(
       (row) =>
-        `| ${row.label} | ${row.correct} | ${row.wrong} | ${row.unanswered} |`
+        `| ${getConfidenceName(row.confidence, locale)} | ${row.correct} | ${row.wrong} | ${row.unanswered} |`
     )
     .join("\n");
   const mistakes = packet.priorityMistakes.length
     ? packet.priorityMistakes
         .map((mistake, index) => {
           const lines = [
-            `### ${index + 1}. Q${mistake.attemptQuestionNumber} ${mistake.topicLabel} - ${mistake.priorityReason.replace(/_/g, " ")}`,
-            `- Difficulty: ${mistake.difficulty}`,
-            `- Tags: ${mistake.conceptTags.join(", ") || "None"}`,
-            `- Confidence: ${mistake.confidence ? confidenceText(mistake.confidence) : "Unanswered"}`,
+            `### ${index + 1}. ${isVi ? "Câu " : "Q"}${mistake.attemptQuestionNumber} ${getTopicLabel(
+              mistake.topic,
+              locale
+            )} - ${getPriorityReasonLabel(mistake.priorityReason, locale)}`,
+            `- ${isVi ? "Độ khó" : "Difficulty"}: ${getDifficultyLabel(mistake.difficulty, locale)}`,
+            `- ${isVi ? "Thẻ" : "Tags"}: ${mistake.conceptTags.join(", ") || copy.none}`,
+            `- ${isVi ? "Mức tự tin" : "Confidence"}: ${
+              mistake.confidence
+                ? getConfidenceName(mistake.confidence, locale)
+                : copy.unanswered
+            }`,
             mistake.timingSeconds !== undefined
-              ? `- Timing: ${formatDuration(mistake.timingSeconds)} visible, ${mistake.answerChangeCount ?? 0} answer changes`
+              ? isVi
+                ? `- Thời gian xem: ${formatLocaleDuration(mistake.timingSeconds, "vi")}, ${mistake.answerChangeCount ?? 0} lần đổi đáp án`
+                : `- Timing: ${formatLocaleDuration(mistake.timingSeconds, "en")} visible, ${mistake.answerChangeCount ?? 0} answer changes`
               : undefined,
-            mistake.prompt ? `- Prompt: ${mistake.prompt}` : undefined,
+            mistake.prompt ? `- ${isVi ? "Đề bài" : "Prompt"}: ${mistake.prompt}` : undefined,
             mistake.chosenChoiceId
-              ? `- My answer: ${mistake.chosenChoiceId}. ${mistake.chosenChoiceText ?? "Answer text omitted"}`
-              : "- My answer: Unanswered",
+              ? `- ${isVi ? "Đáp án đã chọn" : "My answer"}: ${mistake.chosenChoiceId}. ${mistake.chosenChoiceText ?? copy.omitted}`
+              : `- ${isVi ? "Đáp án đã chọn" : "My answer"}: ${copy.unanswered}`,
             mistake.correctChoiceId
-              ? `- Correct answer: ${mistake.correctChoiceId}. ${mistake.correctChoiceText ?? "Answer text omitted"}`
+              ? `- ${isVi ? "Đáp án đúng" : "Correct answer"}: ${mistake.correctChoiceId}. ${mistake.correctChoiceText ?? copy.omitted}`
               : undefined,
-            mistake.explanation ? `- Explanation: ${mistake.explanation}` : undefined,
-            "- Senior feedback notes:",
+            mistake.explanation
+              ? `- ${isVi ? "Giải thích" : "Explanation"}: ${mistake.explanation}`
+              : undefined,
+            `- ${isVi ? "Ghi chú góp ý từ mentor" : "Senior feedback notes"}:`,
           ].filter(Boolean);
           return lines.join("\n");
         })
         .join("\n\n")
-    : "No priority mistakes in this attempt.";
+    : isVi
+      ? "Không có câu sai ưu tiên trong lượt làm bài này."
+      : "No priority mistakes in this attempt.";
 
   const contextLines = [
-    listItem("Candidate", packet.candidateContext.displayLabel),
-    listItem("Target", packet.candidateContext.targetRoleOrAssessment),
-    listItem("Feedback request", packet.candidateContext.feedbackRequest),
-    listItem("Test conditions", TEST_CONDITION_LABELS[packet.candidateContext.testConditions]),
-    listItem("Deadline", packet.candidateContext.deadline),
-    listItem("Target company / product area", packet.candidateContext.targetCompanyOrProductArea),
-    listItem("Self-assessment", packet.candidateContext.selfAssessment),
-    listItem("Specific senior question", packet.candidateContext.seniorQuestion),
+    listItem(isVi ? "Ứng viên" : "Candidate", packet.candidateContext.displayLabel),
+    listItem(isVi ? "Mục tiêu" : "Target", packet.candidateContext.targetRoleOrAssessment),
+    listItem(isVi ? "Yêu cầu góp ý" : "Feedback request", packet.candidateContext.feedbackRequest),
+    listItem(
+      isVi ? "Điều kiện làm bài" : "Test conditions",
+      testConditionLabel(packet.candidateContext.testConditions, locale)
+    ),
+    listItem(isVi ? "Hạn chót" : "Deadline", packet.candidateContext.deadline),
+    listItem(
+      isVi ? "Công ty / mảng mục tiêu" : "Target company / product area",
+      packet.candidateContext.targetCompanyOrProductArea
+    ),
+    listItem(isVi ? "Tự đánh giá" : "Self-assessment", packet.candidateContext.selfAssessment),
+    listItem(
+      isVi ? "Câu hỏi riêng cho mentor" : "Specific senior question",
+      packet.candidateContext.seniorQuestion
+    ),
   ]
     .filter(Boolean)
     .join("\n");
 
-  return `# ${APP_NAME} Review Packet
+  const modeDisplay = getModeLabel(packet.attempt.mode, locale);
+  const feedbackDisplay = getFeedbackModeLabel(packet.attempt.feedbackMode, locale);
+  const topicFilterSuffix = packet.attempt.topicFilter
+    ? ` - ${getTopicLabel(packet.attempt.topicFilter, locale)}`
+    : "";
+  const weakestDisplay = packet.attempt.mode === "full_mock" || packet.score.weakestTopic
+    ? packet.score.weakestTopic
+      ? getTopicLabel(packet.score.weakestTopic, locale)
+      : packet.score.weakestTopicLabel ?? copy.none
+    : copy.none;
 
-Detail preset: ${detailLabel}
+  return `# ${copy.packetHeading}
 
-## Candidate Context
+${copy.detailPresetLine}: ${detailLabel}
+
+## ${copy.candidateContextHeading}
 ${contextLines}
 
-## Attempt Summary
-- Mode: ${modeText(packet.attempt.mode)}${packet.attempt.topicFilter ? ` - ${TOPIC_LABELS[packet.attempt.topicFilter]}` : ""}
-- Feedback mode: ${feedbackText(packet.attempt.feedbackMode)}
-- Started: ${formatDateTime(packet.attempt.startedAt)}
-- Submitted: ${formatDateTime(packet.attempt.submittedAt)}
-- Duration: ${formatDuration(packet.attempt.durationSeconds)} of ${formatDuration(packet.attempt.timeLimitSeconds ?? packet.attempt.durationSeconds)}
-- Questions: ${packet.attempt.totalQuestions} total, ${packet.attempt.answeredCount} answered, ${packet.attempt.unansweredCount} unanswered
-- Score: ${packet.score.correctCount}/${packet.score.totalCount} (${packet.score.percent}%)
-- Weakest topic: ${packet.score.weakestTopicLabel ?? "None"}
-- Auto-submitted at timer zero: ${packet.attempt.autoSubmitted ? "Yes" : "No"}
+## ${copy.attemptSummaryHeading}
+- ${isVi ? "Chế độ" : "Mode"}: ${modeDisplay}${topicFilterSuffix}
+- ${isVi ? "Hiển thị đáp án" : "Feedback mode"}: ${feedbackDisplay}
+- ${isVi ? "Bắt đầu" : "Started"}: ${formatLocaleDateTime(packet.attempt.startedAt, locale)}
+- ${isVi ? "Nộp bài" : "Submitted"}: ${formatLocaleDateTime(packet.attempt.submittedAt, locale)}
+- ${isVi ? "Thời lượng" : "Duration"}: ${formatLocaleDuration(packet.attempt.durationSeconds, locale)} / ${formatLocaleDuration(packet.attempt.timeLimitSeconds ?? packet.attempt.durationSeconds, locale)}
+- ${isVi ? "Số câu" : "Questions"}: ${packet.attempt.totalQuestions} ${isVi ? "tổng" : "total"}, ${packet.attempt.answeredCount} ${isVi ? "đã trả lời" : "answered"}, ${packet.attempt.unansweredCount} ${isVi ? "bỏ trống" : "unanswered"}
+- ${isVi ? "Điểm số" : "Score"}: ${packet.score.correctCount}/${packet.score.totalCount} (${packet.score.percent}%)
+- ${isVi ? "Chủ đề yếu nhất" : "Weakest topic"}: ${weakestDisplay}
+- ${isVi ? "Tự nộp khi hết giờ" : "Auto-submitted at timer zero"}: ${packet.attempt.autoSubmitted ? copy.yes : copy.no}
 
-## Senior Triage
-- Highest-risk signal: ${packet.score.highConfidenceWrongCount} confident wrong answer${packet.score.highConfidenceWrongCount === 1 ? "" : "s"}
-- Main topic risk: ${packet.score.weakestTopicLabel ?? "No weak topic stood out"}
-- Main concept tags: ${topTags.length ? topTags.join(", ") : "No repeated missed tags"}
-- Suggested next action: ${packet.nextPlan.weakestDrill}
+## ${copy.seniorTriageHeading}
+- ${isVi ? "Tín hiệu rủi ro cao nhất" : "Highest-risk signal"}: ${
+    isVi
+      ? `${packet.score.highConfidenceWrongCount} câu tự tin nhưng sai`
+      : `${packet.score.highConfidenceWrongCount} confident wrong answer${packet.score.highConfidenceWrongCount === 1 ? "" : "s"}`
+  }
+- ${isVi ? "Rủi ro chủ đề chính" : "Main topic risk"}: ${
+    packet.score.weakestTopic
+      ? getTopicLabel(packet.score.weakestTopic, locale)
+      : packet.score.weakestTopicLabel ?? (isVi ? "Chưa nổi bật chủ đề yếu nào" : "No weak topic stood out")
+  }
+- ${isVi ? "Nhóm khái niệm chính bỏ sót" : "Main concept tags"}: ${
+    topTags.length ? topTags.join(", ") : isVi ? "Chưa lặp lại thẻ nào" : "No repeated missed tags"
+  }
+- ${isVi ? "Đề xuất bước kế tiếp" : "Suggested next action"}: ${packet.nextPlan.weakestDrill}
 
-## Topic Breakdown
-| Topic | Correct | Total | Percent | Confident wrong | Missed tags |
+## ${copy.topicBreakdownHeading}
+| ${isVi ? "Chủ đề" : "Topic"} | ${isVi ? "Đúng" : "Correct"} | ${isVi ? "Tổng" : "Total"} | ${isVi ? "Tỷ lệ" : "Percent"} | ${isVi ? "Tự tin sai" : "Confident wrong"} | ${isVi ? "Thẻ bỏ sót" : "Missed tags"} |
 | --- | ---: | ---: | ---: | ---: | --- |
 ${topicRows}
 
-## Confidence Calibration
-| Confidence | Correct | Wrong | Unanswered |
+## ${copy.confidenceHeading}
+| ${isVi ? "Độ tự tin" : "Confidence"} | ${isVi ? "Đúng" : "Correct"} | ${isVi ? "Sai" : "Wrong"} | ${isVi ? "Bỏ trống" : "Unanswered"} |
 | --- | ---: | ---: | ---: |
 ${confidenceRows}
 
-${renderTimingMarkdown(packet.timing)}
-## Priority Mistakes
+${renderTimingMarkdown(packet.timing, locale)}
+## ${copy.priorityMistakesHeading}
 
 ${mistakes}
 
-## Correct Answer Summary
-- Correct answers: ${packet.correctSummary.count}
-- Low-confidence correct answers: ${packet.correctSummary.lowConfidenceCorrectCount}
-- Correct-answer tags: ${packet.correctSummary.conceptTags.join(", ") || "None"}
+## ${copy.correctSummaryHeading}
+- ${isVi ? "Số câu đúng" : "Correct answers"}: ${packet.correctSummary.count}
+- ${isVi ? "Số câu đúng ở mức tự tin thấp" : "Low-confidence correct answers"}: ${packet.correctSummary.lowConfidenceCorrectCount}
+- ${isVi ? "Thẻ của các câu đúng" : "Correct-answer tags"}: ${packet.correctSummary.conceptTags.join(", ") || copy.none}
 
-## Next Plan
+## ${copy.nextPlanHeading}
 - ${packet.nextPlan.weakestDrill}
 - ${packet.nextPlan.reviewFocus}
 - ${packet.nextPlan.frameworkRefresh}
 - ${packet.nextPlan.nextMock}
 
-## Reviewer Prompts
+## ${copy.reviewerPromptsHeading}
 ${packet.reviewerPrompts.map((prompt) => `- ${prompt}`).join("\n")}
 
-## Caveats
+## ${copy.caveatsHeading}
 ${packet.caveats.map((caveat) => `- ${caveat}`).join("\n")}
 
-## App Import Data
+## ${copy.appImportHeading}
 \`\`\`json
 ${JSON.stringify(packet, null, 2)}
 \`\`\`

@@ -21,6 +21,7 @@ Auto-deploys to Vercel on every push to `main`. Pull requests get their own prev
 - Optional senior context and trusted-review Senior Brief packets for deeper coaching
 - Local `/shared-review` packet import view for reviewers, with no backend or saved imported packets
 - Light and dark theme with manual toggle
+- **Bilingual `EN ⇄ VI` interface and full content parity** — live language switcher (`localStorage` key `pm-bench:locale:v1`, default `en`, syncing `<html lang="en|vi">`) across all views, 3 Payments Case Interviews, 10 PM Frameworks, and all 121 MCQ questions with PM/Payments domain terminology and locale number formatting without dropping active quiz or case drafts
 - Keyboard-first flow: `1`–`5` answers, `Shift+1`–`Shift+3` confidence, arrow navigation, next-unanswered jump, and a shortcuts help overlay
 - App modals close with Escape or a backdrop click while preserving focus restoration for keyboard users
 - Mobile-friendly, accessible focus rings, `prefers-reduced-motion` respected
@@ -174,9 +175,10 @@ Approved imports are a separate manual approval gate. Run `npm run enrich:import
 
 ```bash
 npm run validate:questions
+npm run validate:i18n
 ```
 
-Checks topic coverage, question structure, and correct-answer letter balance. When the total count is not divisible by five, exact answer-letter balance is impossible, so the importer keeps letters within one of the expected count.
+Checks topic coverage, question structure, and correct-answer letter balance (`validate:questions`), plus 121/121 Vietnamese MCQ translation parity, 3/3 Vietnamese Case Interview catalog parity, numeric consistency, and anti-translationese guards (`validate:i18n`). When the total count is not divisible by five, exact answer-letter balance is impossible, so the importer keeps letters within one of the expected count.
 
 ## Project structure
 
@@ -192,6 +194,7 @@ Checks topic coverage, question structure, and correct-answer letter balance. Wh
 - `src/App.tsx` — UI: home, test, results, frameworks, shared review, and case interview integration.
 - `src/ModalOverlay.tsx` — shared accessible modal dialog overlay with focus trapping and Escape/backdrop handling.
 - `src/cases/` — Case Interview domain types, reference math, authored payments catalog, deterministic reducer, tab-scoped `sessionStorage` recovery, scoped styles (`cases.css`), and library/workspace/review views.
+- `src/i18n/` — bilingual (`EN ⇄ VI`) locale state (`LocaleContext.tsx`), language toggle (`LanguageToggle.tsx`), locale formatting (`format.ts`), UI & share-report localization (`ui.ts`), Vietnamese frameworks (`frameworks.vi.ts`), Vietnamese Payments cases (`cases.vi.ts`), and sharded 121-question Vietnamese translations (`questions.vi.ts`).
 - `public/favicon.svg` and `public/pmbench-logo.svg` — PM Bench Slash Stamp browser/app identity assets.
 - `vercel.json` — SPA rewrite so direct route paths serve the Vite bundle on Vercel.
 - `AGENTS.md` — Codex project memory and repository working instructions.

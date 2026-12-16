@@ -97,7 +97,7 @@ body {
 
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: 0;
   min-height: 100vh;
   color: var(--text);
   background: var(--bg);
@@ -440,6 +440,52 @@ textarea::placeholder {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.language-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.language-toggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--pill-text);
+  background: transparent;
+  font-size: 0.85rem;
+  font-weight: 850;
+  letter-spacing: 0.03em;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.language-toggle button:hover {
+  border-color: var(--border);
+}
+
+.language-toggle button.active {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: var(--shadow-card);
+}
+
+:lang(vi) .top-header h1,
+:lang(vi) .case-title-display,
+:lang(vi) .question-panel h1,
+:lang(vi) .framework-doc h1 {
+  line-height: 1.24;
+  letter-spacing: -0.012em;
 }
 
 .start-button {
@@ -815,7 +861,15 @@ textarea::placeholder {
   backdrop-filter: blur(12px);
 }
 
-.test-bar div:first-child {
+.test-bar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.test-bar > div:first-child {
   display: grid;
   gap: 3px;
 }
@@ -874,7 +928,7 @@ textarea::placeholder {
 
 .question-navigator {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
   gap: 6px;
   padding: 10px;
   border: 1px solid var(--border);
@@ -883,7 +937,7 @@ textarea::placeholder {
 }
 
 .nav-pill {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 4px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -924,6 +978,7 @@ textarea::placeholder {
   border: 1px solid var(--warning-border);
   border-radius: 8px;
   background: var(--warning-soft);
+  scroll-margin-top: 112px;
 }
 
 .submit-warning p {
@@ -1258,6 +1313,10 @@ textarea::placeholder {
   transition:
     opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-dialog > * {
+  min-width: 0;
 }
 
 @starting-style {
@@ -1846,8 +1905,10 @@ kbd {
 }
 
 .framework-toc a {
-  display: block;
-  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 10px;
   border-radius: 6px;
   color: var(--text);
   text-decoration: none;
@@ -1986,8 +2047,8 @@ kbd {
   .test-bar {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "info  timer"
-      "submit submit";
+      "info    timer"
+      "actions actions";
     padding: 10px 12px;
   }
 
@@ -1999,14 +2060,20 @@ kbd {
     grid-area: timer;
   }
 
-  .test-bar > button {
-    grid-area: submit;
+  .test-bar-actions {
+    grid-area: actions;
     width: 100%;
+    justify-content: space-between;
+  }
+
+  .test-bar-actions > .primary-button {
+    flex: 1 1 auto;
   }
 
   .submit-warning {
     align-items: stretch;
     flex-direction: column;
+    scroll-margin-top: 180px;
   }
 
   .route-notice {
@@ -2084,11 +2151,26 @@ kbd {
     overflow-x: visible;
   }
 
+  .modal-dialog {
+    padding: 16px;
+    overflow-x: hidden;
+  }
+
+  .share-detail-setting > *,
+  .share-context-toggle > * {
+    min-width: 0;
+  }
+
+  .share-detail-setting .segmented {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
   .breakdown-row {
     min-width: 0;
-    grid-template-columns: minmax(124px, 1fr) 44px 34px 48px;
-    gap: 5px;
-    padding: 10px;
+    grid-template-columns: minmax(0, 1fr) 44px 40px 38px;
+    gap: 4px;
+    padding: 10px 8px;
     font-size: 0.88rem;
   }
 
@@ -2114,6 +2196,6 @@ kbd {
   }
 
   .question-navigator {
-    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
   }
 }

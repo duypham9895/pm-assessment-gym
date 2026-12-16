@@ -1,14 +1,35 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./cases/cases.css";
-import { APP_NAME, APP_TAGLINE } from "./branding";
-import { CASE_BY_ID, getCaseSpec } from "./cases/catalog";
+import { APP_NAME } from "./branding";
+import { getCaseSpec } from "./cases/catalog";
 import { CaseLibraryView } from "./cases/CaseLibraryView";
 import { CaseWorkspaceView } from "./cases/CaseWorkspaceView";
-import { CASE_COPY } from "./cases/messages";
 import { useCaseInterview } from "./cases/useCaseInterview";
 import { type CaseId, type CaseRun } from "./cases/types";
-import { FRAMEWORKS_MARKDOWN } from "./frameworks";
+import { getCaseCopy, getLocalizedCaseSpec } from "./i18n/cases.vi";
+import { formatLocaleDuration, formatLocaleShortDate } from "./i18n/format";
+import { getFrameworksMarkdown } from "./i18n/frameworks.vi";
+import { LanguageToggle } from "./i18n/LanguageToggle";
+import { loadLocale, LocaleContext, saveLocale, useLocale } from "./i18n/LocaleContext";
+import { localizeQuestion } from "./i18n/questions.vi";
+import type { Locale } from "./i18n/types";
+import {
+  formatTimingLineShort,
+  getAppTagline,
+  getConfidenceLabel,
+  getConfidenceName,
+  getDifficultyLabel,
+  getFeedbackModeLabel,
+  getFrameworkCue,
+  getModeLabel,
+  getPriorityReasonLabel,
+  getShortcutDefinitionsVi,
+  getShortcutGroupLabel,
+  getTestConditionOptions,
+  getTopicLabel,
+  UI_COPY,
+} from "./i18n/ui";
 import { ModalOverlay, trapFocusInDialog } from "./ModalOverlay";
 import {
   addQuestionVisibleSeconds,
@@ -17,7 +38,7 @@ import {
   recordQuestionAnswered,
   type TimingSummary,
 } from "./questionTiming";
-import { FULL_MOCK_QUESTION_COUNT, QUESTIONS, TOPIC_LABELS, TOPIC_ORDER } from "./questions";
+import { FULL_MOCK_QUESTION_COUNT, QUESTIONS, TOPIC_ORDER } from "./questions";
 import {
   buildConfidenceSummary,
   buildQuestionReviews,
@@ -34,7 +55,12 @@ import {
   pathForRoute,
   titleForRoute,
 } from "./routes";
-import { CONFIDENCE_SHORTCUTS, getGlobalShortcutAction, SHORTCUT_DEFINITIONS } from "./shortcuts";
+import {
+  CONFIDENCE_SHORTCUTS,
+  getGlobalShortcutAction,
+  SHORTCUT_DEFINITIONS,
+  type ShortcutDefinition,
+} from "./shortcuts";
 import {
   buildShareReviewPacket,
   getDefaultShareContext,
@@ -174,6 +200,9 @@ function timerClassName(remainingSeconds: number) {
 
 function slugify(text: string) {
   return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
@@ -185,50 +214,11 @@ function formatTimer(totalSeconds: number) {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-function formatDuration(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
-}
-
-function formatDate(isoDate: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(isoDate));
-}
-
 function getTimerOverrideSeconds() {
   const value = new URLSearchParams(window.location.search).get("timerSeconds");
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 30) return undefined;
   return Math.floor(parsed);
-}
-
-function modeLabel(mode: SessionMode) {
-  return mode === "full_mock" ? "Full Mock" : "Topic Drill";
-}
-
-function feedbackModeLabel(mode: FeedbackMode) {
-  return mode === "exam" ? "Exam" : "Practice";
-}
-
-function difficultyLabel(difficulty: Question["difficulty"]) {
-  return difficulty[0].toUpperCase() + difficulty.slice(1);
-}
-
-function confidenceLabel(confidence?: Confidence) {
-  if (confidence === 1) return "1 Guessing";
-  if (confidence === 3) return "3 Confident";
-  return "2 Unsure";
-}
-
-function confidenceName(confidence: Confidence) {
-  if (confidence === 1) return "Guessing";
-  if (confidence === 3) return "Confident";
-  return "Unsure";
 }
 
 function getQuestionsFromAttempt(attempt: Attempt) {
@@ -237,22 +227,12 @@ function getQuestionsFromAttempt(attempt: Attempt) {
     .filter((question): question is Question => Boolean(question));
 }
 
-function getChoiceText(question: Question, choiceId?: ChoiceId) {
-  if (!choiceId) return "Unanswered";
-  return question.choices.find((choice) => choice.id === choiceId)?.text ?? "Unknown choice";
-}
-
-function getFrameworkCue(topic?: Topic) {
-  if (!topic) return "Metric Trees";
-  const cues: Record<Topic, string> = {
-    product_analytics: "Metric Trees",
-    data_literacy: "Base Rates",
-    chart_interpretation: "Chart Reading",
-    inductive_reasoning: "Evidence Strength",
-    data_interpretation: "Simpson's Paradox",
-    ab_testing: "A/B Testing",
-  };
-  return cues[topic];
+function getChoiceText(question: Question, choiceId: ChoiceId | undefined, locale: Locale) {
+  if (!choiceId) return UI_COPY[locale].unansweredText;
+  return (
+    question.choices.find((choice) => choice.id === choiceId)?.text ??
+    UI_COPY[locale].unknownChoiceText
+  );
 }
 
 function isPracticeAnswerLocked(session: TestSession, questionId: string) {
@@ -372,6 +352,7 @@ export default function App() {
   );
   const [unansweredWarning, setUnansweredWarning] = useState<number[] | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
+  const [locale, setLocale] = useState<Locale>(() => loadLocale());
   const [keyboardTipDismissed, setKeyboardTipDismissed] = useState(() =>
     loadKeyboardTipDismissed()
   );
@@ -512,8 +493,14 @@ export default function App() {
   }, [initialRoute.canonicalPath]);
 
   useEffect(() => {
-    document.title = titleForRoute(routeInfo.route);
-  }, [routeInfo.route]);
+    saveLocale(locale);
+  }, [locale]);
+
+  useEffect(() => {
+    document.title = titleForRoute(routeInfo.route, locale);
+  }, [locale, routeInfo.route]);
+
+  const localeValue = useMemo(() => ({ locale, setLocale }), [locale]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -564,8 +551,13 @@ export default function App() {
     }, 0);
   }, []);
 
+  const localizedSelectedQuestions = useMemo(
+    () => selectedQuestions.map((question) => localizeQuestion(question, locale)),
+    [locale, selectedQuestions]
+  );
+
   const currentQuestion = session
-    ? selectedQuestions[session.currentQuestionIndex]
+    ? localizedSelectedQuestions[session.currentQuestionIndex]
     : undefined;
   const currentAnswer =
     session && currentQuestion ? session.answers[currentQuestion.id] : undefined;
@@ -602,7 +594,7 @@ export default function App() {
           : selectTopicQuestions(QUESTIONS, nextTopic);
 
       if (nextQuestions.length === 0) {
-        window.alert("No questions are available for this mode yet.");
+        window.alert(UI_COPY[locale].noQuestionsAlert);
         return;
       }
 
@@ -643,7 +635,7 @@ export default function App() {
       setView("test");
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
-    [attempts, navigateToAssessment, selectedFeedbackMode, selectedMode, selectedTopic]
+    [attempts, locale, navigateToAssessment, selectedFeedbackMode, selectedMode, selectedTopic]
   );
 
   const submitSession = useCallback(
@@ -908,7 +900,9 @@ export default function App() {
       };
     }
 
-    const questions = getQuestionsFromAttempt(latestAttempt);
+    const questions = getQuestionsFromAttempt(latestAttempt).map((question) =>
+      localizeQuestion(question, locale)
+    );
     const allReviews = buildQuestionReviews(questions, latestAttempt.answers);
     return {
       questions,
@@ -926,20 +920,26 @@ export default function App() {
           (latestAttempt.mode === "full_mock"
             ? 30 * 60
             : latestAttempt.questionIds.length * 90),
+        locale,
       }),
     };
-  }, [latestAttempt]);
+  }, [latestAttempt, locale]);
 
   const routeNotice: RouteNotice | undefined =
     view === "home" && routeInfo.route.kind === "results" && !latestAttempt
       ? "missing_result"
       : routeInfo.message;
-  const themeToggle = <ThemeToggle theme={theme} onCycle={cycleTheme} />;
+  const headerControls = (
+    <>
+      <LanguageToggle />
+      <ThemeToggle theme={theme} locale={locale} onCycle={cycleTheme} />
+    </>
+  );
 
   const activeCaseMeta = caseInterview.storageState.envelope.activeRun
     ? {
         caseId: caseInterview.storageState.envelope.activeRun.caseId,
-        title: CASE_BY_ID[caseInterview.storageState.envelope.activeRun.caseId].title,
+        title: getLocalizedCaseSpec(caseInterview.storageState.envelope.activeRun.caseId, locale).title,
         stage: caseInterview.storageState.envelope.activeRun.stage,
       }
     : null;
@@ -949,9 +949,9 @@ export default function App() {
       : undefined;
 
   return (
-    <>
+    <LocaleContext.Provider value={localeValue}>
       <a className="skip-link" href="#main-content">
-        Skip to main content
+        {UI_COPY[locale].skipLink}
       </a>
       <main id="main-content" className="app-shell">
         {view === "home" && routeNotice && (
@@ -967,7 +967,7 @@ export default function App() {
             questionBankTotal={QUESTIONS.length}
             topicQuestionCounts={topicQuestionCounts}
             activeCaseRun={activeCaseMeta}
-            themeToggle={themeToggle}
+            themeToggle={headerControls}
             onModeChange={(mode) =>
               navigateToAssessment(mode, selectedFeedbackMode, selectedTopic)
             }
@@ -996,7 +996,7 @@ export default function App() {
                 ? "unknown_case"
                 : undefined
             }
-            themeToggle={themeToggle}
+            themeToggle={headerControls}
             onBackHome={() => navigateToRoute({ kind: "home" })}
             onDismissRouteMessage={() => setDismissedCaseRouteMessage(true)}
             onOpenCase={(caseId) =>
@@ -1018,7 +1018,7 @@ export default function App() {
             spec={activeDetailSpec}
             storageState={caseInterview.storageState}
             viewingReviewRunId={caseInterview.viewingReviewRunId}
-            themeToggle={themeToggle}
+            themeToggle={headerControls}
             onBackToLibrary={() => navigateToRoute({ kind: "caseLibrary" })}
             onOpenCase={(caseId) =>
               navigateToRoute({ kind: "caseDetail", caseId })
@@ -1061,8 +1061,8 @@ export default function App() {
           }
           keyboardTipDismissed={keyboardTipDismissed}
           question={currentQuestion}
-          questions={selectedQuestions}
-          questionCount={selectedQuestions.length}
+          questions={localizedSelectedQuestions}
+          questionCount={localizedSelectedQuestions.length}
           remainingSeconds={remainingSeconds}
           session={session}
           shortcutModeEnabled={shortcutModeEnabled}
@@ -1090,7 +1090,7 @@ export default function App() {
           questions={resultData.questions}
           timingSummary={resultData.timingSummary}
           wrongReviews={resultData.wrongReviews}
-          themeToggle={themeToggle}
+          themeToggle={headerControls}
           onFullMock={() => startSession({ mode: "full_mock", feedbackMode: "exam" })}
           onDrillWeakest={(topic) =>
             startSession({ mode: "topic_drill", feedbackMode: "practice", topic })
@@ -1102,14 +1102,14 @@ export default function App() {
 
       {view === "frameworks" && (
         <FrameworksView
-          themeToggle={themeToggle}
+          themeToggle={headerControls}
           onBack={() => navigateToRoute({ kind: "home" })}
         />
       )}
 
       {view === "sharedReview" && (
         <SharedReviewView
-          themeToggle={themeToggle}
+          themeToggle={headerControls}
           onBack={() => navigateToRoute({ kind: "home" })}
         />
       )}
@@ -1122,24 +1122,24 @@ export default function App() {
         />
       )}
     </main>
-    </>
+    </LocaleContext.Provider>
   );
 }
 
 function RouteNotice({ notice, onHome }: { notice: RouteNotice; onHome: () => void }) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
   const isMissingResult = notice === "missing_result";
-  const message = isMissingResult
-    ? "That result is not available on this device. Results are stored locally."
-    : "That link is not available. Choose a practice mode to continue.";
+  const message = isMissingResult ? ui.missingResultBody : ui.unknownLinkBody;
 
   return (
     <section className="panel route-notice" role="status" aria-live="polite">
       <div>
-        <strong>{isMissingResult ? "Result unavailable" : "Link unavailable"}</strong>
+        <strong>{isMissingResult ? ui.missingResultTitle : ui.unknownLinkTitle}</strong>
         <p>{message}</p>
       </div>
       <button className="secondary-button compact-button" type="button" onClick={onHome}>
-        {isMissingResult ? "Back home" : "Choose practice mode"}
+        {isMissingResult ? ui.missingResultCta : ui.unknownLinkCta}
       </button>
     </section>
   );
@@ -1154,10 +1154,14 @@ function ShortcutsHelpOverlay({
   onShortcutModeChange: (enabled: boolean) => void;
   onClose: () => void;
 }) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const groups = useMemo(() => {
-    return SHORTCUT_DEFINITIONS.reduce(
+    const definitions: readonly ShortcutDefinition[] =
+      locale === "vi" ? getShortcutDefinitionsVi() : SHORTCUT_DEFINITIONS;
+    return definitions.reduce(
       (result, shortcut) => {
         const existing = result.find((group) => group.name === shortcut.group);
         if (existing) {
@@ -1167,9 +1171,12 @@ function ShortcutsHelpOverlay({
         }
         return result;
       },
-      [] as Array<{ name: string; shortcuts: Array<(typeof SHORTCUT_DEFINITIONS)[number]> }>
+      [] as Array<{
+        name: ShortcutDefinition["group"];
+        shortcuts: ShortcutDefinition[];
+      }>
     );
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     closeButtonRef.current?.focus({ preventScroll: true });
@@ -1189,21 +1196,21 @@ function ShortcutsHelpOverlay({
     >
       <div className="shortcut-dialog-header">
         <div>
-          <h2 id="shortcut-dialog-title">Keyboard shortcuts</h2>
-          <p>Control printable shortcuts without turning off arrow-key navigation.</p>
+          <h2 id="shortcut-dialog-title">{ui.shortcutsTitle}</h2>
+          <p>{ui.shortcutsSubtitle}</p>
         </div>
       </div>
 
       <div className="shortcut-setting">
-        <span className="control-label">Keyboard shortcuts</span>
-        <div className="segmented-control" aria-label="Keyboard shortcuts">
+        <span className="control-label">{ui.shortcutsControlLabel}</span>
+        <div className="segmented-control" aria-label={ui.shortcutsControlLabel}>
           <button
             type="button"
             className={shortcutModeEnabled ? "active" : ""}
             aria-pressed={shortcutModeEnabled}
             onClick={() => onShortcutModeChange(true)}
           >
-            On
+            {ui.on}
           </button>
           <button
             type="button"
@@ -1211,7 +1218,7 @@ function ShortcutsHelpOverlay({
             aria-pressed={!shortcutModeEnabled}
             onClick={() => onShortcutModeChange(false)}
           >
-            Off
+            {ui.off}
           </button>
         </div>
       </div>
@@ -1219,7 +1226,7 @@ function ShortcutsHelpOverlay({
       <div className="shortcut-groups">
         {groups.map((group) => (
           <section className="shortcut-group" key={group.name}>
-            <h3>{group.name}</h3>
+            <h3>{getShortcutGroupLabel(group.name, locale)}</h3>
             <dl>
               {group.shortcuts.map((shortcut) => (
                 <div key={shortcut.id}>
@@ -1242,23 +1249,32 @@ function ShortcutsHelpOverlay({
           ref={closeButtonRef}
           onClick={onClose}
         >
-          Close
+          {ui.close}
         </button>
       </div>
     </ModalOverlay>
   );
 }
 
-function ThemeToggle({ theme, onCycle }: { theme: ThemeMode; onCycle: () => void }) {
-  const label = theme === "light" ? "Light theme" : "Dark theme";
+function ThemeToggle({
+  theme,
+  locale,
+  onCycle,
+}: {
+  theme: ThemeMode;
+  locale: Locale;
+  onCycle: () => void;
+}) {
+  const ui = UI_COPY[locale];
+  const label = theme === "light" ? ui.themeLight : ui.themeDark;
   const next = theme === "light" ? "dark" : "light";
   return (
     <button
       type="button"
       className="utility-button"
       onClick={onCycle}
-      aria-label={`${label}. Switch to ${next} theme.`}
-      title={`${label} — click for ${next}`}
+      aria-label={ui.themeAria(label, next)}
+      title={ui.themeTitle(label, next)}
     >
       <svg
         width="16"
@@ -1280,7 +1296,7 @@ function ThemeToggle({ theme, onCycle }: { theme: ThemeMode; onCycle: () => void
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
         )}
       </svg>
-      <span>Theme: {theme === "light" ? "Light" : "Dark"}</span>
+      <span>{ui.themeLabel(theme === "light")}</span>
     </button>
   );
 }
@@ -1333,16 +1349,17 @@ function HomeView({
   onFrameworks,
   onSharedReview,
 }: HomeViewProps) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
+  const caseCopy = getCaseCopy(locale);
   const latestAttempt = attempts[0];
   const latestWeakTopic = latestAttempt?.score.weakestTopic;
   const selectedSessionCopy =
     selectedMode === "full_mock"
-      ? `${FULL_MOCK_QUESTION_COUNT} mixed questions, 30 minutes, best for a readiness baseline.`
-      : `10 focused ${TOPIC_LABELS[selectedTopic]} questions with a per-question pace target.`;
+      ? ui.fullMockSummaryCopy(FULL_MOCK_QUESTION_COUNT)
+      : ui.topicDrillSummaryCopy(getTopicLabel(selectedTopic, locale));
   const feedbackCopy =
-    selectedFeedbackMode === "exam"
-      ? "Exam feedback waits until submit, so the session feels closer to the real assessment."
-      : "Practice feedback explains each answer immediately, so it is better for learning loops.";
+    selectedFeedbackMode === "exam" ? ui.examFeedbackCopy : ui.practiceFeedbackCopy;
 
   return (
     <div className="stack">
@@ -1351,25 +1368,25 @@ function HomeView({
           <BrandStamp />
           <div>
             <h1>{APP_NAME}</h1>
-            <p>{APP_TAGLINE}</p>
+            <p>{getAppTagline(locale)}</p>
           </div>
         </div>
         <div className="header-actions">
           {themeToggle}
           <button className="secondary-button" type="button" onClick={onSharedReview}>
-            Review packet
+            {ui.headerReviewPacket}
           </button>
           <button className="secondary-button" type="button" onClick={onFrameworks}>
-            Frameworks
+            {ui.headerFrameworks}
           </button>
         </div>
       </header>
 
       <section className="panel start-panel">
-        <div className="quick-launch" aria-label="Quick launch actions">
+        <div className="quick-launch" aria-label={ui.quickLaunchAria}>
           <button className="quick-launch-card primary" type="button" onClick={onBaselineMock}>
-            <span>Diagnose baseline</span>
-            <strong>Full mock · Exam</strong>
+            <span>{ui.quickBaselineEyebrow}</span>
+            <strong>{ui.quickBaselineTitle}</strong>
           </button>
           <button
             className="quick-launch-card"
@@ -1377,12 +1394,14 @@ function HomeView({
             disabled={!latestWeakTopic}
             onClick={() => latestWeakTopic && onWeakTopicDrill(latestWeakTopic)}
           >
-            <span>Repair weakest topic</span>
-            <strong>{latestWeakTopic ? TOPIC_LABELS[latestWeakTopic] : "Run baseline first"}</strong>
+            <span>{ui.quickRepairEyebrow}</span>
+            <strong>
+              {latestWeakTopic ? getTopicLabel(latestWeakTopic, locale) : ui.quickRepairEmpty}
+            </strong>
           </button>
           <button className="quick-launch-card" type="button" onClick={onFrameworks}>
-            <span>Recall frameworks</span>
-            <strong>Skim decision rules</strong>
+            <span>{ui.quickFrameworksEyebrow}</span>
+            <strong>{ui.quickFrameworksTitle}</strong>
           </button>
         </div>
 
@@ -1390,15 +1409,15 @@ function HomeView({
           <div className="start-controls">
             <div className="control-grid">
               <div className="control-block">
-                <span className="control-label">Mode</span>
-                <div className="segmented-control" aria-label="Mode">
+                <span className="control-label">{ui.modeLabel}</span>
+                <div className="segmented-control" aria-label={ui.modeLabel}>
                   <button
                     type="button"
                     className={selectedMode === "full_mock" ? "active" : ""}
                     aria-pressed={selectedMode === "full_mock"}
                     onClick={() => onModeChange("full_mock")}
                   >
-                    Full Mock
+                    {getModeLabel("full_mock", locale)}
                   </button>
                   <button
                     type="button"
@@ -1406,21 +1425,21 @@ function HomeView({
                     aria-pressed={selectedMode === "topic_drill"}
                     onClick={() => onModeChange("topic_drill")}
                   >
-                    Topic Drill
+                    {getModeLabel("topic_drill", locale)}
                   </button>
                 </div>
               </div>
 
               <div className="control-block">
-                <span className="control-label">Feedback</span>
-                <div className="segmented-control" aria-label="Feedback mode">
+                <span className="control-label">{ui.feedbackLabel}</span>
+                <div className="segmented-control" aria-label={ui.feedbackLabel}>
                   <button
                     type="button"
                     className={selectedFeedbackMode === "exam" ? "active" : ""}
                     aria-pressed={selectedFeedbackMode === "exam"}
                     onClick={() => onFeedbackModeChange("exam")}
                   >
-                    Exam
+                    {getFeedbackModeLabel("exam", locale)}
                   </button>
                   <button
                     type="button"
@@ -1428,21 +1447,21 @@ function HomeView({
                     aria-pressed={selectedFeedbackMode === "practice"}
                     onClick={() => onFeedbackModeChange("practice")}
                   >
-                    Practice
+                    {getFeedbackModeLabel("practice", locale)}
                   </button>
                 </div>
               </div>
 
               {selectedMode === "topic_drill" && (
                 <label className="control-block">
-                  <span className="control-label">Topic</span>
+                  <span className="control-label">{ui.topicLabel}</span>
                   <select
                     value={selectedTopic}
                     onChange={(event) => onTopicChange(event.target.value as Topic)}
                   >
                     {TOPIC_ORDER.map((topic) => (
                       <option key={topic} value={topic}>
-                        {TOPIC_LABELS[topic]}
+                        {getTopicLabel(topic, locale)}
                       </option>
                     ))}
                   </select>
@@ -1450,136 +1469,125 @@ function HomeView({
               )}
             </div>
 
-            <div className="session-summary" aria-label="Selected session summary">
+            <div className="session-summary" aria-label={ui.selectedSummaryAria}>
               <div>
-                <strong>{modeLabel(selectedMode)}</strong>
+                <strong>{getModeLabel(selectedMode, locale)}</strong>
                 <span>{selectedSessionCopy}</span>
               </div>
               <div>
-                <strong>{feedbackModeLabel(selectedFeedbackMode)}</strong>
+                <strong>{getFeedbackModeLabel(selectedFeedbackMode, locale)}</strong>
                 <span>{feedbackCopy}</span>
               </div>
             </div>
 
             {selectedMode === "full_mock" && (
-              <div className="mock-rationale" aria-label="Why the full mock uses 21 questions">
-                <strong>Why 21?</strong>
-                <span>
-                  It is the smallest clean six-skill mix: 4/3/4/3/4/3. Twenty questions
-                  underweights one skill, while 30 turns this into a longer endurance mock.
-                  Twenty-one keeps the 30-minute baseline focused at about 85 seconds per
-                  question.
-                </span>
+              <div className="mock-rationale" aria-label={ui.why21Aria}>
+                <strong>{ui.why21Title}</strong>
+                <span>{ui.why21Body}</span>
               </div>
             )}
 
             <button className="primary-button start-button" type="button" onClick={onStart}>
-              Start {selectedMode === "full_mock" ? "full mock" : "topic drill"}
+              {selectedMode === "full_mock" ? ui.startFullMock : ui.startTopicDrill}
             </button>
           </div>
 
-          <aside className="next-action" aria-label="Recommended next action">
-            <span className="control-label">Next best action</span>
+          <aside className="next-action" aria-label={ui.nextBestActionAria}>
+            <span className="control-label">{ui.nextBestActionLabel}</span>
             {latestWeakTopic ? (
               <>
-                <h2>Repair {TOPIC_LABELS[latestWeakTopic]}</h2>
+                <h2>
+                  {ui.repairPrefix} {getTopicLabel(latestWeakTopic, locale)}
+                </h2>
                 <p>
-                  Your latest {modeLabel(latestAttempt.mode).toLowerCase()} scored{" "}
-                  {latestAttempt.score.percent}%. Drill the weakest topic while the mistakes are
-                  still fresh.
+                  {ui.latestScoreCopy(
+                    getModeLabel(latestAttempt.mode, locale),
+                    latestAttempt.score.percent
+                  )}
                 </p>
                 <button
                   className="primary-button"
                   type="button"
                   onClick={() => onWeakTopicDrill(latestWeakTopic)}
                 >
-                  Start practice drill
+                  {ui.startPracticeDrill}
                 </button>
               </>
             ) : attempts.length > 0 ? (
               <>
-                <h2>Validate with pressure</h2>
-                <p>
-                  No weak topic is standing out from the latest attempt. Run another exam-style
-                  mock to check consistency.
-                </p>
+                <h2>{ui.validatePressureTitle}</h2>
+                <p>{ui.validatePressureBody}</p>
                 <button className="primary-button" type="button" onClick={onBaselineMock}>
-                  Start exam mock
+                  {ui.startExamMock}
                 </button>
               </>
             ) : (
               <>
-                <h2>Set your baseline</h2>
-                <p>
-                  Start with a full mock in Exam mode. The result will tell you which topic to
-                  drill first.
-                </p>
+                <h2>{ui.setBaselineTitle}</h2>
+                <p>{ui.setBaselineBody}</p>
                 <button className="primary-button" type="button" onClick={onBaselineMock}>
-                  Start baseline mock
+                  {ui.startBaselineMock}
                 </button>
               </>
             )}
             <button className="secondary-button" type="button" onClick={onFrameworks}>
-              Refresh frameworks
+              {ui.refreshFrameworks}
             </button>
           </aside>
         </div>
 
-        <div className="bank-strip" aria-label="Question bank coverage">
+        <div className="bank-strip" aria-label={ui.bankStripAria}>
           <div>
             <strong>{questionBankTotal}</strong>
-            <span>original questions</span>
+            <span>{ui.originalQuestionsLabel}</span>
           </div>
           <div>
             <strong>{Math.min(...Object.values(topicQuestionCounts))}</strong>
-            <span>per topic</span>
+            <span>{ui.perTopicLabel}</span>
           </div>
           <div>
             <strong>{selectedMode === "full_mock" ? FULL_MOCK_QUESTION_COUNT : "10"}</strong>
-            <span>{selectedMode === "full_mock" ? "mock length" : "drill cap"}</span>
+            <span>{selectedMode === "full_mock" ? ui.mockLengthLabel : ui.drillCapLabel}</span>
           </div>
         </div>
       </section>
 
       <section className="panel case-home-entry" aria-labelledby="case-home-heading">
         <div className="case-home-copy">
-          <h2 id="case-home-heading">Case Interview</h2>
-          <p>{CASE_COPY.librarySummary}</p>
+          <h2 id="case-home-heading">{ui.caseHomeHeading}</h2>
+          <p>{caseCopy.librarySummary}</p>
           {activeCaseRun && (
-            <p className="case-home-active">
-              In progress in this tab: {activeCaseRun.title}
-            </p>
+            <p className="case-home-active">{ui.caseHomeActive(activeCaseRun.title)}</p>
           )}
         </div>
         <button type="button" className="secondary-button" onClick={onCaseInterview}>
-          {activeCaseRun ? "Resume Case Interview" : "Case Interview"}
+          {activeCaseRun ? ui.resumeCaseInterview : ui.caseHomeHeading}
         </button>
       </section>
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Latest Attempts</h2>
+          <h2>{ui.latestAttemptsHeading}</h2>
           <span>
-            {attempts.length ? `${Math.min(attempts.length, 3)} most recent` : "No history yet"}
+            {attempts.length ? ui.latestAttemptsRecent(attempts.length) : ui.noHistoryYet}
           </span>
         </div>
 
         {attempts.length === 0 ? (
           <p className="empty-state">
-            <strong>No attempts yet.</strong>
-            Start with a Full Mock in Exam mode to set your baseline. After submitting, the
-            weakest topic surfaces here so you know what to drill next.
+            <strong>{ui.latestAttemptsEmptyHeading}</strong>
+            {ui.latestAttemptsEmptyBody}
           </p>
         ) : (
           <div className="attempt-list">
             {attempts.slice(0, 3).map((attempt) => (
               <div className="attempt-row" key={attempt.id}>
                 <div>
-                  <strong>{formatDate(attempt.submittedAt)}</strong>
+                  <strong>{formatLocaleShortDate(attempt.submittedAt, locale)}</strong>
                   <span>
-                    {modeLabel(attempt.mode)}
-                    {attempt.topicFilter ? `: ${TOPIC_LABELS[attempt.topicFilter]}` : ""} ·{" "}
-                    {feedbackModeLabel(attempt.feedbackMode)}
+                    {getModeLabel(attempt.mode, locale)}
+                    {attempt.topicFilter ? `: ${getTopicLabel(attempt.topicFilter, locale)}` : ""} ·{" "}
+                    {getFeedbackModeLabel(attempt.feedbackMode, locale)}
                   </span>
                 </div>
                 <div>
@@ -1589,11 +1597,11 @@ function HomeView({
                   <span>{attempt.score.percent}%</span>
                 </div>
                 <div>
-                  <strong>Weakest</strong>
+                  <strong>{ui.weakestCol}</strong>
                   <span>
                     {attempt.score.weakestTopic
-                      ? TOPIC_LABELS[attempt.score.weakestTopic]
-                      : "None"}
+                      ? getTopicLabel(attempt.score.weakestTopic, locale)
+                      : ui.noneText}
                   </span>
                 </div>
                 <div className="attempt-action">
@@ -1603,7 +1611,7 @@ function HomeView({
                       type="button"
                       onClick={() => onWeakTopicDrill(attempt.score.weakestTopic!)}
                     >
-                      Drill
+                      {ui.drillButton}
                     </button>
                   ) : (
                     <button
@@ -1611,7 +1619,7 @@ function HomeView({
                       type="button"
                       onClick={onBaselineMock}
                     >
-                      Mock
+                      {ui.mockButton}
                     </button>
                   )}
                 </div>
@@ -1623,14 +1631,14 @@ function HomeView({
 
       <section className="panel coverage-panel">
         <div className="section-heading">
-          <h2>Practice Coverage</h2>
-          <span>Balanced across the PM assessment skills</span>
+          <h2>{ui.coverageHeading}</h2>
+          <span>{ui.coverageSubheading}</span>
         </div>
         <div className="coverage-grid">
           {TOPIC_ORDER.map((topic) => (
             <div className="coverage-chip" key={topic}>
               <strong>{topicQuestionCounts[topic]}</strong>
-              <span>{TOPIC_LABELS[topic]}</span>
+              <span>{getTopicLabel(topic, locale)}</span>
             </div>
           ))}
         </div>
@@ -1638,30 +1646,21 @@ function HomeView({
 
       <section className="panel scoring-guide">
         <div className="section-heading">
-          <h2>How Scoring Works</h2>
-          <span>Score and confidence measure different things</span>
+          <h2>{ui.howScoringWorksHeading}</h2>
+          <span>{ui.howScoringWorksSubheading}</span>
         </div>
         <div className="scoring-guide-grid">
           <div>
-            <strong>Score</strong>
-            <p>
-              Your score is the number of correct answers divided by the total questions.
-              Unanswered questions count as incorrect.
-            </p>
+            <strong>{ui.scoreGuideTitle}</strong>
+            <p>{ui.scoreGuideBody}</p>
           </div>
           <div>
-            <strong>Confidence</strong>
-            <p>
-              Confidence does not change the score. Confident misses rise to the top because
-              they are the easiest mistakes to repeat.
-            </p>
+            <strong>{ui.confidenceGuideTitle}</strong>
+            <p>{ui.confidenceGuideBody}</p>
           </div>
           <div>
-            <strong>Topic weakness</strong>
-            <p>
-              The weakest topic is the area with the most wrong answers, using percentage
-              and question count as tie breakers.
-            </p>
+            <strong>{ui.weaknessGuideTitle}</strong>
+            <p>{ui.weaknessGuideBody}</p>
           </div>
         </div>
       </section>
@@ -1722,12 +1721,31 @@ function TestView({
   onSubmit,
   onSubmitAnyway,
 }: TestViewProps) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
   const answerButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const confidenceButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const submitWarningRef = useRef<HTMLElement | null>(null);
   const isPracticeFeedbackVisible = session.feedbackMode === "practice" && Boolean(answer);
   const isCorrect = answer?.choiceId === question.correctChoiceId;
   const progressPercent = questionCount > 0 ? Math.round((answeredCount / questionCount) * 100) : 0;
   const hasUnanswered = answeredCount < questionCount;
+
+  useEffect(() => {
+    if (!unansweredWarning) return;
+    const warningEl = submitWarningRef.current;
+    if (!warningEl) return;
+    const stickyBar = warningEl.closest(".test-layout")?.querySelector(".test-bar");
+    const stickyOffset = stickyBar ? Math.ceil(stickyBar.getBoundingClientRect().height) + 16 : 0;
+    if (stickyOffset > 0 && "style" in warningEl) {
+      warningEl.style.scrollMarginTop = `${stickyOffset}px`;
+    }
+    warningEl.scrollIntoView?.({
+      block: "nearest",
+      behavior: "auto",
+    });
+    warningEl.focus?.({ preventScroll: true });
+  }, [unansweredWarning]);
 
   const focusAdjacentButton = (
     event: ReactKeyboardEvent<HTMLDivElement>,
@@ -1774,9 +1792,10 @@ function TestView({
       <header className="test-bar">
         <div>
           <strong>
-            {modeLabel(session.mode)} · {feedbackModeLabel(session.feedbackMode)}
+            {getModeLabel(session.mode, locale)} ·{" "}
+            {getFeedbackModeLabel(session.feedbackMode, locale)}
           </strong>
-          <span>{answeredCount}/{questionCount} answered · {progressPercent}%</span>
+          <span>{ui.answeredProgress(answeredCount, questionCount, progressPercent)}</span>
           <div className="progress-bar" aria-hidden="true">
             <span style={{ width: `${progressPercent}%` }} />
           </div>
@@ -1785,19 +1804,22 @@ function TestView({
           className={timerClassName(remainingSeconds)}
           role="timer"
           aria-live="off"
-          aria-label={`Time remaining ${formatTimer(remainingSeconds)}`}
+          aria-label={ui.timeRemainingAria(formatTimer(remainingSeconds))}
         >
           {formatTimer(remainingSeconds)}
         </div>
-        <button className="primary-button" type="button" onClick={onSubmit}>
-          Submit
-        </button>
+        <div className="test-bar-actions">
+          <LanguageToggle />
+          <button className="primary-button" type="button" onClick={onSubmit}>
+            {ui.submit}
+          </button>
+        </div>
       </header>
 
       <nav
         className="question-navigator"
         role="tablist"
-        aria-label="Jump to question"
+        aria-label={ui.jumpToQuestionAria}
       >
         {questions.map((q, index) => {
           const isAnswered = Boolean(session.answers[q.id]);
@@ -1810,7 +1832,7 @@ function TestView({
               type="button"
               role="tab"
               aria-selected={isCurrent}
-              aria-label={`Question ${index + 1}, ${state}`}
+              aria-label={ui.navPillAria(index + 1, state)}
               onClick={() => onJump(index)}
             >
               {index + 1}
@@ -1820,10 +1842,10 @@ function TestView({
       </nav>
 
       {unansweredWarning && (
-        <section className="submit-warning" role="alert">
+        <section className="submit-warning" role="alert" ref={submitWarningRef} tabIndex={-1}>
           <div>
-            <strong>{unansweredWarning.length} unanswered</strong>
-            <p>Q{unansweredWarning.join(", Q")}</p>
+            <strong>{ui.unansweredHeading(unansweredWarning.length)}</strong>
+            <p>{ui.unansweredList(unansweredWarning)}</p>
           </div>
           <div>
             <button
@@ -1834,13 +1856,13 @@ function TestView({
                 onJumpNextUnanswered();
               }}
             >
-              Go to first unanswered
+              {ui.goToFirstUnanswered}
             </button>
             <button className="secondary-button" type="button" onClick={onDismissSubmitWarning}>
-              Stay here
+              {ui.stayHere}
             </button>
             <button className="secondary-button" type="button" onClick={onSubmitAnyway}>
-              Submit anyway
+              {ui.submitAnyway}
             </button>
           </div>
         </section>
@@ -1848,18 +1870,18 @@ function TestView({
 
       <section className="question-panel">
         <div className="question-meta">
-          <span>
-            Q{currentIndex + 1} / {questionCount}
+          <span>{ui.questionIndexMeta(currentIndex + 1, questionCount)}</span>
+          <span>{getTopicLabel(question.topic, locale)}</span>
+          <span>{getDifficultyLabel(question.difficulty, locale)}</span>
+          <span aria-label={ui.estimatedTimeAria}>
+            {ui.estimatedTimeText(question.estimatedSeconds)}
           </span>
-          <span>{TOPIC_LABELS[question.topic]}</span>
-          <span>{difficultyLabel(question.difficulty)}</span>
-          <span aria-label="Estimated time">{question.estimatedSeconds}s target</span>
         </div>
         <h1 ref={questionHeadingRef} tabIndex={-1}>
           {question.prompt}
         </h1>
 
-        <div className="choices" aria-label="Answer choices" onKeyDown={handleAnswerKeyDown}>
+        <div className="choices" aria-label={ui.answerChoicesAria} onKeyDown={handleAnswerKeyDown}>
           {question.choices.map((choice, index) => {
             const isSelected = answer?.choiceId === choice.id;
             const showCorrect = isPracticeFeedbackVisible && choice.id === question.correctChoiceId;
@@ -1881,10 +1903,8 @@ function TestView({
                 type="button"
                 aria-label={
                   shortcutModeEnabled
-                    ? `Choice ${choice.id}. Select answer ${choice.id}. Keyboard shortcut ${
-                        index + 1
-                      }. ${choice.text}`
-                    : `Choice ${choice.id}: ${choice.text}`
+                    ? ui.choiceAriaShortcut(choice.id, index + 1, choice.text)
+                    : ui.choiceAriaPlain(choice.id, choice.text)
                 }
                 disabled={isAnswerLocked}
                 onClick={() => onAnswer(choice.id)}
@@ -1904,10 +1924,10 @@ function TestView({
             className={isCorrect ? "feedback correct-feedback" : "feedback wrong-feedback"}
             aria-live="polite"
           >
-            <strong>{isCorrect ? "Correct" : "Incorrect"}</strong>
+            <strong>{isCorrect ? ui.correct : ui.incorrect}</strong>
             <p>
-              Correct answer: {question.correctChoiceId}.{" "}
-              {getChoiceText(question, question.correctChoiceId)}
+              {ui.correctAnswerPrefix}: {question.correctChoiceId}.{" "}
+              {getChoiceText(question, question.correctChoiceId, locale)}
             </p>
             <p>{question.explanation}</p>
           </div>
@@ -1918,46 +1938,43 @@ function TestView({
             className="shortcut-reminder"
             type="button"
             onClick={onOpenShortcuts}
-            aria-label="Show keyboard shortcuts."
+            aria-label={ui.showShortcutsAria}
           >
-            Shortcuts
+            {ui.shortcutsButton}
           </button>
         ) : (
           <div className="keyboard-tip">
-            <p>
-              Use 1-5 to answer, Shift+1-3 for confidence, and arrows to move between
-              questions.
-            </p>
+            <p>{ui.keyboardTipBody}</p>
             <button
               type="button"
               className="secondary-button compact-button"
               onClick={onDismissKeyboardTip}
             >
-              Got it
+              {ui.gotIt}
             </button>
             <button
               type="button"
               className="utility-button compact-button"
               onClick={onOpenShortcuts}
-              aria-label="Show keyboard shortcuts."
+              aria-label={ui.showShortcutsAria}
             >
-              Shortcuts
+              {ui.shortcutsButton}
             </button>
           </div>
         )}
 
         <div className="confidence-block">
-          <span className="control-label">Confidence</span>
+          <span className="control-label">{ui.confidenceHeading}</span>
           <div
             className="confidence-options"
-            aria-label="Confidence rating"
+            aria-label={ui.confidenceRatingAria}
             onKeyDown={handleConfidenceKeyDown}
           >
             {([1, 2, 3] as Confidence[]).map((confidence, index) => {
               const shortcut = CONFIDENCE_SHORTCUTS.find(
                 (definition) => definition.confidence === confidence
               );
-              const label = confidenceName(confidence);
+              const label = getConfidenceName(confidence, locale);
               return (
                 <button
                   className={currentConfidence === confidence ? "active" : ""}
@@ -1968,14 +1985,14 @@ function TestView({
                   type="button"
                   aria-label={
                     shortcutModeEnabled
-                      ? `Set confidence to ${label}. Keyboard shortcut ${shortcut?.ariaKeys}.`
-                      : `Set confidence to ${label}.`
+                      ? ui.confidenceAriaShortcut(label, shortcut?.ariaKeys ?? "")
+                      : ui.confidenceAriaPlain(label)
                   }
                   aria-pressed={currentConfidence === confidence}
                   disabled={isAnswerLocked}
                   onClick={() => onConfidence(confidence)}
                 >
-                  <span>{confidenceLabel(confidence)}</span>
+                  <span>{getConfidenceLabel(confidence, locale)}</span>
                   {shortcutModeEnabled && shortcut && (
                     <span className="shortcut-badge" aria-hidden="true">
                       {shortcut.keys}
@@ -1993,10 +2010,10 @@ function TestView({
             type="button"
             disabled={currentIndex === 0}
             onClick={() => onMove(-1)}
-            aria-label="Go to previous question. Keyboard shortcut Left Arrow."
-            title="Go to previous question. Keyboard shortcut Left Arrow."
+            aria-label={ui.previousAria}
+            title={ui.previousAria}
           >
-            <span>Previous</span>
+            <span>{ui.previous}</span>
             <span className="shortcut-badge shortcut-badge--navigation" aria-hidden="true">
               ←
             </span>
@@ -2006,26 +2023,26 @@ function TestView({
               className="secondary-button"
               type="button"
               onClick={onJumpNextUnanswered}
-              aria-label="Jump to next unanswered question. Keyboard shortcut Shift Right Arrow."
-              title="Jump to next unanswered question. Keyboard shortcut Shift Right Arrow."
+              aria-label={ui.nextUnansweredAria}
+              title={ui.nextUnansweredAria}
             >
-              <span>Next unanswered</span>
+              <span>{ui.nextUnanswered}</span>
               <span className="shortcut-badge shortcut-badge--navigation" aria-hidden="true">
                 Shift+→
               </span>
             </button>
           ) : (
-            <span className="answered-pill">All answered</span>
+            <span className="answered-pill">{ui.allAnswered}</span>
           )}
           <button
             className="secondary-button"
             type="button"
             disabled={currentIndex === questionCount - 1}
             onClick={() => onMove(1)}
-            aria-label="Go to next question. Keyboard shortcut Right Arrow."
-            title="Go to next question. Keyboard shortcut Right Arrow."
+            aria-label={ui.nextAria}
+            title={ui.nextAria}
           >
-            <span>Next</span>
+            <span>{ui.next}</span>
             <span className="shortcut-badge shortcut-badge--navigation" aria-hidden="true">
               →
             </span>
@@ -2065,12 +2082,14 @@ function ResultsView({
   onFrameworks,
   onHome,
 }: ResultsViewProps) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
   const weakestTopic = attempt.score.weakestTopic;
   const falseConfidenceCount = confidenceSummary.falseConfidence.length;
   const luckyCorrectCount = confidenceSummary.luckyCorrect.length;
   const needsDrillCount = confidenceSummary.needsDrill.length;
   const unansweredCount = wrongReviews.filter((review) => !review.chosenChoiceId).length;
-  const frameworkCue = getFrameworkCue(weakestTopic);
+  const frameworkCue = getFrameworkCue(weakestTopic, locale);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
   const shareOpenerRef = useRef<HTMLButtonElement>(null);
 
@@ -2085,54 +2104,56 @@ function ResultsView({
     <div className="stack">
       <header className="top-header">
         <div>
-          <h1>Results</h1>
+          <h1>{ui.resultsTitle}</h1>
           <p>
-            {modeLabel(attempt.mode)} · {feedbackModeLabel(attempt.feedbackMode)} ·{" "}
-            {formatDuration(attempt.durationSeconds)}
+            {getModeLabel(attempt.mode, locale)} · {getFeedbackModeLabel(attempt.feedbackMode, locale)}{" "}
+            · {formatLocaleDuration(attempt.durationSeconds, locale)}
           </p>
         </div>
         <div className="header-actions">
           {themeToggle}
           <button className="secondary-button" type="button" onClick={onHome}>
-            Back home
+            {ui.missingResultCta}
           </button>
         </div>
       </header>
 
       <section className="result-summary">
         <div className="score-card">
-          <span>Score</span>
+          <span>{ui.scoreLabel}</span>
           <strong>
             {attempt.score.correctCount}/{attempt.score.totalCount}
           </strong>
           <span>{attempt.score.percent}%</span>
         </div>
         <div className="score-card">
-          <span>Weakest topic</span>
+          <span>{ui.weakestTopicLabel}</span>
           <strong>
-            {attempt.score.weakestTopic ? TOPIC_LABELS[attempt.score.weakestTopic] : "None"}
+            {attempt.score.weakestTopic
+              ? getTopicLabel(attempt.score.weakestTopic, locale)
+              : ui.noneText}
           </strong>
-          <span>{wrongReviews.length} wrong</span>
+          <span>{ui.wrongCountText(wrongReviews.length)}</span>
         </div>
       </section>
 
       <section className="panel next-plan-panel">
         <div className="section-heading">
-          <h2>Next 10 Minutes</h2>
-          <span>{wrongReviews.length ? "Fix risk, then drill" : "Protect the baseline"}</span>
+          <h2>{ui.next10Title}</h2>
+          <span>{wrongReviews.length ? ui.next10FixRisk : ui.next10ProtectBaseline}</span>
         </div>
-        <div className="confidence-insights" aria-label="Confidence calibration summary">
+        <div className="confidence-insights" aria-label={ui.confidenceSummaryAria}>
           <div>
             <strong>{falseConfidenceCount}</strong>
-            <span>False confidence</span>
+            <span>{ui.falseConfidence}</span>
           </div>
           <div>
             <strong>{luckyCorrectCount}</strong>
-            <span>Lucky correct</span>
+            <span>{ui.luckyCorrect}</span>
           </div>
           <div>
             <strong>{needsDrillCount}</strong>
-            <span>Needs drill</span>
+            <span>{ui.needsDrill}</span>
           </div>
         </div>
         <div className="next-plan-list">
@@ -2140,13 +2161,11 @@ function ResultsView({
             <span>1</span>
             <div>
               <strong>
-                {weakestTopic ? `Drill ${TOPIC_LABELS[weakestTopic]}` : "Run another exam mock"}
-              </strong>
-              <p>
                 {weakestTopic
-                  ? "Use Practice mode for one focused set. Treat this as the best next drill, not a permanent diagnosis."
-                  : "No weak topic stood out. Re-test under pressure to make sure the score holds."}
-              </p>
+                  ? ui.drillTopicTitle(getTopicLabel(weakestTopic, locale))
+                  : ui.runAnotherExamMockTitle}
+              </strong>
+              <p>{weakestTopic ? ui.drillWeakestCopy : ui.noWeakTopicCopy}</p>
             </div>
             {weakestTopic ? (
               <button
@@ -2154,11 +2173,11 @@ function ResultsView({
                 type="button"
                 onClick={() => onDrillWeakest(weakestTopic)}
               >
-                Start drill
+                {ui.startDrill}
               </button>
             ) : (
               <button className="primary-button compact-button" type="button" onClick={onFullMock}>
-                Start mock
+                {ui.startMock}
               </button>
             )}
           </div>
@@ -2168,33 +2187,28 @@ function ResultsView({
             <div>
               <strong>
                 {falseConfidenceCount
-                  ? `Fix ${falseConfidenceCount} confident miss${
-                      falseConfidenceCount === 1 ? "" : "es"
-                    }`
-                  : "Review misses by risk"}
+                  ? ui.fixConfidentMissesTitle(falseConfidenceCount)
+                  : ui.reviewMissesByRiskTitle}
               </strong>
               <p>
                 {falseConfidenceCount
-                  ? "Confident wrong answers are the easiest mistakes to repeat, so they stay first in review."
+                  ? ui.fixConfidentMissesCopy
                   : wrongReviews.length
-                    ? "Wrong answers are already sorted by confidence so the riskiest mistakes come first."
-                    : "No mistakes to review in this attempt."}
+                    ? ui.wrongSortedByRiskCopy
+                    : ui.noMistakesCopy}
               </p>
             </div>
-            <span className="plan-metric">{falseConfidenceCount} high-risk</span>
+            <span className="plan-metric">{ui.highRiskMetric(falseConfidenceCount)}</span>
           </div>
 
           <div className="next-plan-item">
             <span>3</span>
             <div>
-              <strong>Refresh {frameworkCue}</strong>
-              <p>
-                Skim one checklist before the next timed session
-                {unansweredCount ? `, then revisit ${unansweredCount} unanswered item${unansweredCount === 1 ? "" : "s"}` : ""}.
-              </p>
+              <strong>{ui.refreshCueTitle(frameworkCue)}</strong>
+              <p>{ui.skimChecklistCopy(unansweredCount)}</p>
             </div>
             <button className="secondary-button compact-button" type="button" onClick={onFrameworks}>
-              Frameworks
+              {ui.headerFrameworks}
             </button>
           </div>
         </div>
@@ -2202,36 +2216,33 @@ function ResultsView({
 
       <section className="panel scoring-guide scoring-guide--compact">
         <div className="section-heading">
-          <h2>How This Score Was Calculated</h2>
-          <span>Confidence is used for review priority</span>
+          <h2>{ui.howCalculatedTitle}</h2>
+          <span>{ui.howCalculatedSub}</span>
         </div>
-        <p>
-          Score = correct answers / total questions. Confidence does not change the percentage;
-          confident misses appear first because they are the highest learning risk.
-        </p>
+        <p>{ui.howCalculatedBody}</p>
       </section>
 
       {timingSummary?.hasTiming && <TimingSummaryPanel summary={timingSummary} />}
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Topic Breakdown</h2>
-          <span>{attempt.score.totalCount} questions</span>
+          <h2>{ui.topicBreakdownTitle}</h2>
+          <span>{ui.questionsCountText(attempt.score.totalCount)}</span>
         </div>
-        <div className="breakdown-table" role="table" aria-label="Topic breakdown">
+        <div className="breakdown-table" role="table" aria-label={ui.topicBreakdownAria}>
           <div className="breakdown-row header" role="row">
-            <span>Topic</span>
+            <span>{ui.colTopic}</span>
             <span>
-              <span className="breakdown-label-full">Correct</span>
-              <span className="breakdown-label-short">OK</span>
+              <span className="breakdown-label-full">{ui.colCorrect}</span>
+              <span className="breakdown-label-short">{ui.colCorrectShort}</span>
             </span>
             <span>
-              <span className="breakdown-label-full">Total</span>
-              <span className="breakdown-label-short">All</span>
+              <span className="breakdown-label-full">{ui.colTotal}</span>
+              <span className="breakdown-label-short">{ui.colTotalShort}</span>
             </span>
             <span>
-              <span className="breakdown-label-full">Percent</span>
-              <span className="breakdown-label-short">%</span>
+              <span className="breakdown-label-full">{ui.colPercent}</span>
+              <span className="breakdown-label-short">{ui.colPercentShort}</span>
             </span>
           </div>
           {TOPIC_ORDER.map((topic) => {
@@ -2239,7 +2250,7 @@ function ResultsView({
             if (!score) return null;
             return (
               <div className="breakdown-row" key={topic} role="row">
-                <span>{TOPIC_LABELS[topic]}</span>
+                <span>{getTopicLabel(topic, locale)}</span>
                 <span>{score.correct}</span>
                 <span>{score.total}</span>
                 <span>{score.percent}%</span>
@@ -2251,17 +2262,12 @@ function ResultsView({
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Mistakes To Fix</h2>
-          <span>
-            {falseConfidenceCount} false-confidence · {correctCount} correct
-          </span>
+          <h2>{ui.mistakesToFixTitle}</h2>
+          <span>{ui.mistakesToFixSub(falseConfidenceCount, correctCount)}</span>
         </div>
 
         {wrongReviews.length === 0 ? (
-          <p className="empty-state">
-            No wrong answers in this attempt. Run another mock or refresh frameworks to keep the
-            recall sharp.
-          </p>
+          <p className="empty-state">{ui.noWrongAnswersBody}</p>
         ) : (
           <div className="review-list">
             {wrongReviews.map((review) => (
@@ -2273,15 +2279,12 @@ function ResultsView({
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Lucky Correct Review</h2>
-          <span>{luckyCorrectCount} correct with low confidence</span>
+          <h2>{ui.luckyCorrectReviewTitle}</h2>
+          <span>{ui.luckyCorrectSub(luckyCorrectCount)}</span>
         </div>
 
         {luckyCorrectCount === 0 ? (
-          <p className="empty-state">
-            No low-confidence correct answers in this attempt. Your correct answers were marked
-            confident.
-          </p>
+          <p className="empty-state">{ui.noLuckyCorrectBody}</p>
         ) : (
           <div className="review-list review-list--compact">
             {confidenceSummary.luckyCorrect.slice(0, 5).map((review) => (
@@ -2298,20 +2301,20 @@ function ResultsView({
             type="button"
             onClick={() => onDrillWeakest(weakestTopic)}
           >
-            Drill weakest topic
+            {ui.drillWeakestTopicCta}
           </button>
         ) : (
           <button className="primary-button" type="button" onClick={onFullMock}>
-            Start another full mock
+            {ui.startAnotherMockCta}
           </button>
         )}
         {weakestTopic && (
           <button className="secondary-button" type="button" onClick={onFullMock}>
-            Start another full mock
+            {ui.startAnotherMockCta}
           </button>
         )}
         <button className="secondary-button" type="button" onClick={onFrameworks}>
-          Refresh frameworks
+          {ui.refreshFrameworks}
         </button>
         <button
           className="secondary-button"
@@ -2319,10 +2322,10 @@ function ResultsView({
           ref={shareOpenerRef}
           onClick={() => setIsShareDialogOpen(true)}
         >
-          Share for review
+          {ui.shareForReviewCta}
         </button>
         <button className="secondary-button" type="button" onClick={onHome}>
-          Back home
+          {ui.missingResultCta}
         </button>
       </div>
 
@@ -2339,42 +2342,44 @@ function ResultsView({
 }
 
 function TimingSummaryPanel({ summary }: { summary: TimingSummary }) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
   const slowestMiss = summary.slowestMisses[0];
   const overInvested = summary.overInvestedQuestions[0];
 
   return (
     <section className="panel timing-panel">
       <div className="section-heading">
-        <h2>Pacing Review</h2>
-        <span>Local per-question timing</span>
+        <h2>{ui.pacingTitle}</h2>
+        <span>{ui.pacingSub}</span>
       </div>
       <div className="timing-grid">
         <div>
-          <strong>Slowest missed</strong>
+          <strong>{ui.slowestMissedLabel}</strong>
           <p>
             {slowestMiss
-              ? `Q${slowestMiss.attemptQuestionNumber} ${slowestMiss.topicLabel}, ${formatDuration(
-                  slowestMiss.totalVisibleSeconds
-                )}`
-              : "No missed-question pacing signal."}
+              ? formatTimingLineShort(slowestMiss, locale)
+              : ui.slowestMissedEmpty}
           </p>
         </div>
         <div>
-          <strong>Over-invested</strong>
+          <strong>{ui.overInvestedLabel}</strong>
           <p>
             {overInvested
-              ? `Q${overInvested.attemptQuestionNumber} took ${formatDuration(
-                  overInvested.totalVisibleSeconds
-                )} against a ${overInvested.estimatedSeconds}s target.`
-              : "No question crossed the over-investment threshold."}
+              ? ui.overInvestedLine(
+                  overInvested.attemptQuestionNumber,
+                  formatLocaleDuration(overInvested.totalVisibleSeconds, locale),
+                  overInvested.estimatedSeconds
+                )
+              : ui.overInvestedEmpty}
           </p>
         </div>
         <div>
-          <strong>Unanswered/time-expired signal</strong>
+          <strong>{ui.unansweredExpiredLabel}</strong>
           <p>
             {summary.unansweredTimeExpired
-              ? "Time expired with unanswered questions."
-              : "No time-expired unanswered signal."}
+              ? ui.unansweredExpiredYes
+              : ui.unansweredExpiredNo}
           </p>
         </div>
       </div>
@@ -2382,16 +2387,6 @@ function TimingSummaryPanel({ summary }: { summary: TimingSummary }) {
     </section>
   );
 }
-
-const TEST_CONDITION_OPTIONS: Array<{
-  value: ShareCandidateContext["testConditions"];
-  label: string;
-}> = [
-  { value: "timed_uninterrupted", label: "Timed and uninterrupted" },
-  { value: "timed_interrupted", label: "Timed but interrupted" },
-  { value: "untimed_or_paused", label: "Untimed or paused" },
-  { value: "practice_learning", label: "Practice / learning pass" },
-];
 
 function ShareReviewDialog({
   attempt,
@@ -2404,10 +2399,16 @@ function ShareReviewDialog({
   reviews: QuestionReview[];
   onClose: () => void;
 }) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
+  const testConditionOptions = getTestConditionOptions(locale);
   const dialogRef = useRef<HTMLDivElement>(null);
   const copyButtonRef = useRef<HTMLButtonElement>(null);
   const previewRef = useRef<HTMLTextAreaElement>(null);
-  const defaultContext = useMemo(() => getDefaultShareContext(attempt), [attempt]);
+  const defaultContext = useMemo(
+    () => getDefaultShareContext(attempt, locale),
+    [attempt, locale]
+  );
   const [identityMode, setIdentityMode] =
     useState<ShareCandidateContext["identityMode"]>(defaultContext.identityMode);
   const [displayLabel, setDisplayLabel] = useState(defaultContext.displayLabel ?? "");
@@ -2427,6 +2428,20 @@ function ShareReviewDialog({
   const [detailPreset, setDetailPreset] = useState<ShareDetailPreset>("safe_summary");
   const [isContextOpen, setIsContextOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
+  const prevLocaleRef = useRef(locale);
+
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return;
+    const prevDefaults = getDefaultShareContext(attempt, prevLocaleRef.current);
+    const nextDefaults = getDefaultShareContext(attempt, locale);
+    setTargetRoleOrAssessment((curr) =>
+      curr === prevDefaults.targetRoleOrAssessment ? nextDefaults.targetRoleOrAssessment : curr
+    );
+    setFeedbackRequest((curr) =>
+      curr === prevDefaults.feedbackRequest ? nextDefaults.feedbackRequest : curr
+    );
+    prevLocaleRef.current = locale;
+  }, [attempt, locale]);
 
   useEffect(() => {
     copyButtonRef.current?.focus({ preventScroll: true });
@@ -2451,9 +2466,10 @@ function ShareReviewDialog({
       reviews,
       context,
       options: { detailPreset },
+      locale,
     });
 
-    return renderShareReviewMarkdown(packet);
+    return renderShareReviewMarkdown(packet, locale);
   }, [
     attempt,
     deadline,
@@ -2461,6 +2477,7 @@ function ShareReviewDialog({
     displayLabel,
     feedbackRequest,
     identityMode,
+    locale,
     questions,
     reviews,
     selfAssessment,
@@ -2478,11 +2495,11 @@ function ShareReviewDialog({
         throw new Error("Clipboard API unavailable");
       }
       await navigator.clipboard.writeText(markdownPreview);
-      setCopyStatus("Review packet copied. Share it with a trusted reviewer.");
+      setCopyStatus(ui.copiedPacket);
     } catch {
       previewRef.current?.focus();
       previewRef.current?.select();
-      setCopyStatus("Copy failed. Select the preview text and copy it manually.");
+      setCopyStatus(ui.copyFailed);
     }
   };
 
@@ -2496,15 +2513,15 @@ function ShareReviewDialog({
     >
       <div className="share-dialog-header">
         <div>
-          <h2 id="share-dialog-title">Share review packet</h2>
-          <p>Copy a clean result summary now, or add senior context for deeper coaching.</p>
+          <h2 id="share-dialog-title">{ui.shareDialogTitle}</h2>
+          <p>{ui.shareDialogSub}</p>
         </div>
       </div>
 
       <div className="share-ready-panel">
         <div className="share-ready-copy">
-          <strong>Ready to copy</strong>
-          <span>Includes score, weakest topic, confidence risk, pacing signal, and next drill.</span>
+          <strong>{ui.readyToCopyTitle}</strong>
+          <span>{ui.readyToCopySub}</span>
         </div>
         <button
           className="primary-button"
@@ -2512,20 +2529,20 @@ function ShareReviewDialog({
           ref={copyButtonRef}
           onClick={handleCopy}
         >
-          Copy packet
+          {ui.copyPacket}
         </button>
       </div>
 
       <div className="share-detail-setting">
-        <span className="control-label">Detail preset</span>
-        <div className="segmented-control" aria-label="Detail preset">
+        <span className="control-label">{ui.detailPresetLabel}</span>
+        <div className="segmented-control" aria-label={ui.detailPresetLabel}>
           <button
             type="button"
             className={detailPreset === "safe_summary" ? "active" : ""}
             aria-pressed={detailPreset === "safe_summary"}
             onClick={() => setDetailPreset("safe_summary")}
           >
-            Safe Summary
+            {ui.safeSummary}
           </button>
           <button
             type="button"
@@ -2533,19 +2550,16 @@ function ShareReviewDialog({
             aria-pressed={detailPreset === "senior_brief"}
             onClick={() => setDetailPreset("senior_brief")}
           >
-            Senior Brief
+            {ui.seniorBrief}
           </button>
         </div>
-        <p>
-          Safe Summary omits full prompts and answer text. Senior Brief can include missed question
-          prompts, correct answers, and explanations. Share only with a trusted reviewer.
-        </p>
+        <p>{ui.detailPresetHelp}</p>
       </div>
 
       <div className="share-context-toggle">
         <div>
-          <strong>Senior context</strong>
-          <span>Add a target role and feedback ask when you want more specific coaching.</span>
+          <strong>{ui.seniorContextTitle}</strong>
+          <span>{ui.seniorContextSub}</span>
         </div>
         <button
           className="secondary-button compact-button"
@@ -2553,7 +2567,7 @@ function ShareReviewDialog({
           aria-expanded={isContextOpen}
           onClick={() => setIsContextOpen((isOpen) => !isOpen)}
         >
-          {isContextOpen ? "Hide senior context" : "Add senior context"}
+          {isContextOpen ? ui.hideSeniorContext : ui.addSeniorContext}
         </button>
       </div>
 
@@ -2561,23 +2575,23 @@ function ShareReviewDialog({
         <div className="share-optional-context">
           <div className="share-form-grid">
             <label className="control-block">
-              <span className="control-label">Target role or assessment</span>
+              <span className="control-label">{ui.targetRoleLabel}</span>
               <input
                 value={targetRoleOrAssessment}
                 onChange={(event) => setTargetRoleOrAssessment(event.target.value)}
-                placeholder="Senior PM analytical screen, Meta-style PM interview"
+                placeholder={ui.targetRolePlaceholder}
               />
             </label>
 
             <label className="control-block">
-              <span className="control-label">Test conditions</span>
+              <span className="control-label">{ui.testConditionsLabel}</span>
               <select
                 value={testConditions}
                 onChange={(event) =>
                   setTestConditions(event.target.value as ShareCandidateContext["testConditions"])
                 }
               >
-                {TEST_CONDITION_OPTIONS.map((option) => (
+                {testConditionOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
@@ -2587,37 +2601,37 @@ function ShareReviewDialog({
           </div>
 
           <label className="control-block">
-            <span className="control-label">Feedback request</span>
+            <span className="control-label">{ui.feedbackRequestLabel}</span>
             <textarea
               value={feedbackRequest}
               onChange={(event) => setFeedbackRequest(event.target.value)}
-              placeholder="Tell me whether my misses are mostly metrics, statistics, or product judgment."
+              placeholder={ui.feedbackRequestPlaceholder}
               rows={3}
             />
           </label>
 
           <div className="share-form-grid">
             <label className="control-block">
-              <span className="control-label">Share identity</span>
+              <span className="control-label">{ui.shareIdentityLabel}</span>
               <select
-                aria-label="Share identity"
+                aria-label={ui.shareIdentityLabel}
                 value={identityMode}
                 onChange={(event) =>
                   setIdentityMode(event.target.value as ShareCandidateContext["identityMode"])
                 }
               >
-                <option value="anonymous">Anonymous candidate</option>
-                <option value="display_label">Use my name or label</option>
+                <option value="anonymous">{ui.anonymousCandidate}</option>
+                <option value="display_label">{ui.displayLabelOption}</option>
               </select>
             </label>
 
             {identityMode === "display_label" && (
               <label className="control-block">
-                <span className="control-label">Display label</span>
+                <span className="control-label">{ui.displayLabelTitle}</span>
                 <input
                   value={displayLabel}
                   onChange={(event) => setDisplayLabel(event.target.value)}
-                  placeholder="Edward, E.P., Candidate"
+                  placeholder={ui.displayLabelPlaceholder}
                 />
               </label>
             )}
@@ -2625,7 +2639,7 @@ function ShareReviewDialog({
 
           <div className="share-form-grid">
             <label className="control-block">
-              <span className="control-label">Interview date or deadline</span>
+              <span className="control-label">{ui.deadlineLabel}</span>
               <input
                 value={deadline}
                 onChange={(event) => setDeadline(event.target.value)}
@@ -2633,18 +2647,18 @@ function ShareReviewDialog({
               />
             </label>
             <label className="control-block">
-              <span className="control-label">Target company / product area</span>
+              <span className="control-label">{ui.companyAreaLabel}</span>
               <input
                 value={targetCompanyOrProductArea}
                 onChange={(event) => setTargetCompanyOrProductArea(event.target.value)}
-                placeholder="Growth, marketplace, analytics-heavy PM"
+                placeholder={ui.companyAreaPlaceholder}
               />
             </label>
           </div>
 
           <div className="share-form-grid">
             <label className="control-block">
-              <span className="control-label">My self-assessment</span>
+              <span className="control-label">{ui.selfAssessmentLabel}</span>
               <textarea
                 value={selfAssessment}
                 onChange={(event) => setSelfAssessment(event.target.value)}
@@ -2652,7 +2666,7 @@ function ShareReviewDialog({
               />
             </label>
             <label className="control-block">
-              <span className="control-label">Specific question for senior</span>
+              <span className="control-label">{ui.seniorQuestionLabel}</span>
               <textarea
                 value={seniorQuestion}
                 onChange={(event) => setSeniorQuestion(event.target.value)}
@@ -2664,7 +2678,7 @@ function ShareReviewDialog({
       )}
 
       <label className="control-block">
-        <span className="control-label">Markdown preview</span>
+        <span className="control-label">{ui.markdownPreviewLabel}</span>
         <textarea
           ref={previewRef}
           className="share-preview"
@@ -2680,7 +2694,7 @@ function ShareReviewDialog({
 
       <div className="share-dialog-actions">
         <button className="secondary-button" type="button" onClick={onClose}>
-          Cancel
+          {ui.cancel}
         </button>
       </div>
     </ModalOverlay>
@@ -2688,32 +2702,35 @@ function ShareReviewDialog({
 }
 
 function WrongReviewCard({ review }: { review: QuestionReview }) {
-  const question = QUESTION_BY_ID.get(review.questionId);
-  if (!question) return null;
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
+  const rawQuestion = QUESTION_BY_ID.get(review.questionId);
+  if (!rawQuestion) return null;
+  const question = localizeQuestion(rawQuestion, locale);
 
   return (
     <article className={review.confidence === 3 ? "review-card priority" : "review-card"}>
       <div className="review-card-header">
-        <span>{TOPIC_LABELS[review.topic]}</span>
-        <strong>{confidenceLabel(review.confidence)}</strong>
+        <span>{getTopicLabel(review.topic, locale)}</span>
+        <strong>{getConfidenceLabel(review.confidence, locale)}</strong>
       </div>
-      <h3>{review.prompt}</h3>
+      <h3>{question.prompt}</h3>
       <dl>
         <div>
-          <dt>Your answer</dt>
+          <dt>{ui.yourAnswerLabel}</dt>
           <dd>
             {review.chosenChoiceId ? `${review.chosenChoiceId}. ` : ""}
-            {getChoiceText(question, review.chosenChoiceId)}
+            {getChoiceText(question, review.chosenChoiceId, locale)}
           </dd>
         </div>
         <div>
-          <dt>Correct answer</dt>
+          <dt>{ui.correctAnswerPrefix}</dt>
           <dd>
-            {review.correctChoiceId}. {getChoiceText(question, review.correctChoiceId)}
+            {review.correctChoiceId}. {getChoiceText(question, review.correctChoiceId, locale)}
           </dd>
         </div>
       </dl>
-      <p>{review.explanation}</p>
+      <p>{question.explanation}</p>
       <div className="tag-list">
         {review.conceptTags.map((tag) => (
           <span key={tag}>{tag}</span>
@@ -2724,20 +2741,24 @@ function WrongReviewCard({ review }: { review: QuestionReview }) {
 }
 
 function CalibrationReviewCard({ review }: { review: QuestionReview }) {
-  const question = QUESTION_BY_ID.get(review.questionId);
-  if (!question) return null;
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
+  const rawQuestion = QUESTION_BY_ID.get(review.questionId);
+  if (!rawQuestion) return null;
+  const question = localizeQuestion(rawQuestion, locale);
 
   return (
     <article className="review-card calibration">
       <div className="review-card-header">
-        <span>{TOPIC_LABELS[review.topic]}</span>
-        <strong>{confidenceLabel(review.confidence)}</strong>
+        <span>{getTopicLabel(review.topic, locale)}</span>
+        <strong>{getConfidenceLabel(review.confidence, locale)}</strong>
       </div>
-      <h3>{review.prompt}</h3>
+      <h3>{question.prompt}</h3>
       <p>
-        Correct answer: {review.correctChoiceId}. {getChoiceText(question, review.correctChoiceId)}
+        {ui.correctAnswerPrefix}: {review.correctChoiceId}.{" "}
+        {getChoiceText(question, review.correctChoiceId, locale)}
       </p>
-      <p>{review.explanation}</p>
+      <p>{question.explanation}</p>
       <div className="tag-list">
         {review.conceptTags.map((tag) => (
           <span key={tag}>{tag}</span>
@@ -2754,40 +2775,42 @@ function SharedReviewView({
   themeToggle: ReactNode;
   onBack: () => void;
 }) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
   const [rawPacket, setRawPacket] = useState("");
   const [packet, setPacket] = useState<ShareReviewPacket | null>(null);
-  const [error, setError] = useState("");
+  const [hasParseError, setHasParseError] = useState(false);
 
   const renderPacket = () => {
     const parsed = parseShareReviewPacketText(rawPacket);
     if (!parsed.ok) {
       setPacket(null);
-      setError(parsed.message);
+      setHasParseError(true);
       return;
     }
 
     setPacket(parsed.packet);
-    setError("");
+    setHasParseError(false);
   };
 
   return (
     <div className="stack">
       <header className="top-header">
         <div>
-          <h1>Shared Review</h1>
-          <p>Local packet review for senior coaching</p>
+          <h1>{ui.sharedReviewTitle}</h1>
+          <p>{ui.sharedReviewSub}</p>
         </div>
         <div className="header-actions">
           {themeToggle}
           <button className="secondary-button" type="button" onClick={onBack}>
-            Back home
+            {ui.missingResultCta}
           </button>
         </div>
       </header>
 
       <section className="panel shared-review-input">
         <label className="control-block">
-          <span className="control-label">Review packet</span>
+          <span className="control-label">{ui.reviewPacketLabel}</span>
           <textarea
             value={rawPacket}
             onChange={(event) => setRawPacket(event.target.value)}
@@ -2796,12 +2819,12 @@ function SharedReviewView({
         </label>
         <div className="result-actions">
           <button className="primary-button" type="button" onClick={renderPacket}>
-            Render review
+            {ui.renderReviewButton}
           </button>
         </div>
-        {error && (
+        {hasParseError && (
           <p className="import-error" role="alert">
-            {error}
+            {ui.parsePacketError}
           </p>
         )}
       </section>
@@ -2812,45 +2835,54 @@ function SharedReviewView({
 }
 
 function ImportedPacketReview({ packet }: { packet: ShareReviewPacket }) {
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
+  const localizedWeakestTopic = packet.score.weakestTopic
+    ? getTopicLabel(packet.score.weakestTopic, locale)
+    : packet.score.weakestTopicLabel;
+
   return (
     <div className="stack shared-review-rendered">
       <section className="result-summary">
         <div className="score-card">
-          <span>Score</span>
+          <span>{ui.scoreLabel}</span>
           <strong>
             {packet.score.correctCount}/{packet.score.totalCount}
           </strong>
           <span>{packet.score.percent}%</span>
         </div>
         <div className="score-card">
-          <span>Weakest topic</span>
-          <strong>{packet.score.weakestTopicLabel ?? "None"}</strong>
-          <span>{packet.score.highConfidenceWrongCount} confident wrong</span>
+          <span>{ui.weakestTopicLabel}</span>
+          <strong>{localizedWeakestTopic ?? ui.noneText}</strong>
+          <span>{ui.confidentWrongText(packet.score.highConfidenceWrongCount)}</span>
         </div>
       </section>
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Context</h2>
-          <span>{packet.detailPreset === "senior_brief" ? "Senior Brief" : "Safe Summary"}</span>
+          <h2>{ui.contextHeading}</h2>
+          <span>
+            {packet.detailPreset === "senior_brief" ? ui.seniorBrief : ui.safeSummary}
+          </span>
         </div>
         <div className="shared-context-grid">
           <div>
-            <strong>Candidate</strong>
+            <strong>{ui.candidateLabel}</strong>
             <span>{packet.candidateContext.displayLabel}</span>
           </div>
           <div>
-            <strong>Target</strong>
+            <strong>{ui.targetLabel}</strong>
             <span>{packet.candidateContext.targetRoleOrAssessment}</span>
           </div>
           <div>
-            <strong>Feedback request</strong>
+            <strong>{ui.feedbackRequestLabel}</strong>
             <span>{packet.candidateContext.feedbackRequest}</span>
           </div>
           <div>
-            <strong>Attempt</strong>
+            <strong>{ui.attemptLabel}</strong>
             <span>
-              {modeLabel(packet.attempt.mode)} · {feedbackModeLabel(packet.attempt.feedbackMode)}
+              {getModeLabel(packet.attempt.mode, locale)} ·{" "}
+              {getFeedbackModeLabel(packet.attempt.feedbackMode, locale)}
             </span>
           </div>
         </div>
@@ -2858,19 +2890,34 @@ function ImportedPacketReview({ packet }: { packet: ShareReviewPacket }) {
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Topic Breakdown</h2>
-          <span>{packet.attempt.totalQuestions} questions</span>
+          <h2>{ui.topicBreakdownTitle}</h2>
+          <span>{ui.questionsCountText(packet.attempt.totalQuestions)}</span>
         </div>
-        <div className="breakdown-table" role="table" aria-label="Imported topic breakdown">
+        <div className="breakdown-table" role="table" aria-label={ui.topicBreakdownAria}>
           <div className="breakdown-row header" role="row">
-            <span>Topic</span>
-            <span>Correct</span>
-            <span>Total</span>
-            <span>Percent</span>
+            <span>{ui.colTopic}</span>
+            <span>
+              <span className="breakdown-label-full">{ui.colCorrect}</span>
+              <span className="breakdown-label-short" aria-hidden="true">
+                {ui.colCorrectShort}
+              </span>
+            </span>
+            <span>
+              <span className="breakdown-label-full">{ui.colTotal}</span>
+              <span className="breakdown-label-short" aria-hidden="true">
+                {ui.colTotalShort}
+              </span>
+            </span>
+            <span>
+              <span className="breakdown-label-full">{ui.colPercent}</span>
+              <span className="breakdown-label-short" aria-hidden="true">
+                {ui.colPercentShort}
+              </span>
+            </span>
           </div>
           {packet.topics.map((topic) => (
             <div className="breakdown-row" key={topic.topic} role="row">
-              <span>{topic.label}</span>
+              <span>{getTopicLabel(topic.topic, locale)}</span>
               <span>{topic.correct}</span>
               <span>{topic.total}</span>
               <span>{topic.percent}%</span>
@@ -2881,19 +2928,34 @@ function ImportedPacketReview({ packet }: { packet: ShareReviewPacket }) {
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Confidence Calibration</h2>
-          <span>{packet.confidence.falseConfidenceCount} false-confidence signals</span>
+          <h2>{ui.confidenceCalibrationHeading}</h2>
+          <span>{ui.falseConfidenceSignals(packet.confidence.falseConfidenceCount)}</span>
         </div>
-        <div className="breakdown-table" role="table" aria-label="Imported confidence calibration">
+        <div className="breakdown-table" role="table" aria-label={ui.confidenceCalibrationHeading}>
           <div className="breakdown-row header confidence-breakdown-row" role="row">
-            <span>Confidence</span>
-            <span>Correct</span>
-            <span>Wrong</span>
-            <span>Unanswered</span>
+            <span>{ui.colConfidence}</span>
+            <span>
+              <span className="breakdown-label-full">{ui.colCorrect}</span>
+              <span className="breakdown-label-short" aria-hidden="true">
+                {ui.colCorrectShort}
+              </span>
+            </span>
+            <span>
+              <span className="breakdown-label-full">{ui.colWrong}</span>
+              <span className="breakdown-label-short" aria-hidden="true">
+                {ui.colWrongShort}
+              </span>
+            </span>
+            <span>
+              <span className="breakdown-label-full">{ui.colUnanswered}</span>
+              <span className="breakdown-label-short" aria-hidden="true">
+                {ui.colUnansweredShort}
+              </span>
+            </span>
           </div>
           {packet.confidence.rows.map((row) => (
             <div className="breakdown-row confidence-breakdown-row" key={row.confidence} role="row">
-              <span>{row.label}</span>
+              <span>{getConfidenceName(row.confidence, locale)}</span>
               <span>{row.correct}</span>
               <span>{row.wrong}</span>
               <span>{row.unanswered}</span>
@@ -2906,47 +2968,59 @@ function ImportedPacketReview({ packet }: { packet: ShareReviewPacket }) {
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Priority Mistakes</h2>
-          <span>{packet.priorityMistakes.length} review items</span>
+          <h2>{ui.priorityMistakesHeading}</h2>
+          <span>{ui.reviewItemsCount(packet.priorityMistakes.length)}</span>
         </div>
         {packet.priorityMistakes.length === 0 ? (
-          <p className="empty-state">No priority mistakes were included in this packet.</p>
+          <p className="empty-state">{ui.noPriorityMistakesImported}</p>
         ) : (
           <div className="review-list">
-            {packet.priorityMistakes.map((mistake) => (
-              <article className="review-card" key={mistake.questionId}>
-                <div className="review-card-header">
-                  <span>
-                    Q{mistake.attemptQuestionNumber} · {mistake.topicLabel}
-                  </span>
-                  <strong>{mistake.priorityReason.replace(/_/g, " ")}</strong>
-                </div>
-                {mistake.prompt && <h3>{mistake.prompt}</h3>}
-                <dl>
-                  <div>
-                    <dt>Tags</dt>
-                    <dd>{mistake.conceptTags.join(", ") || "None"}</dd>
+            {packet.priorityMistakes.map((mistake) => {
+              const rawQuestion = QUESTION_BY_ID.get(mistake.questionId);
+              const localizedQuestion = rawQuestion ? localizeQuestion(rawQuestion, locale) : null;
+              const promptText = mistake.prompt
+                ? localizedQuestion?.prompt ?? mistake.prompt
+                : undefined;
+              const explanationText = mistake.explanation
+                ? localizedQuestion?.explanation ?? mistake.explanation
+                : undefined;
+
+              return (
+                <article className="review-card" key={mistake.questionId}>
+                  <div className="review-card-header">
+                    <span>
+                      {locale === "vi" ? "Câu " : "Q"}
+                      {mistake.attemptQuestionNumber} · {getTopicLabel(mistake.topic, locale)}
+                    </span>
+                    <strong>{getPriorityReasonLabel(mistake.priorityReason, locale)}</strong>
                   </div>
-                  <div>
-                    <dt>Timing</dt>
-                    <dd>
-                      {mistake.timingSeconds !== undefined
-                        ? formatDuration(mistake.timingSeconds)
-                        : "Not included"}
-                    </dd>
-                  </div>
-                </dl>
-                {mistake.explanation && <p>{mistake.explanation}</p>}
-              </article>
-            ))}
+                  {promptText && <h3>{promptText}</h3>}
+                  <dl>
+                    <div>
+                      <dt>{ui.tagsLabel}</dt>
+                      <dd>{mistake.conceptTags.join(", ") || ui.noneText}</dd>
+                    </div>
+                    <div>
+                      <dt>{ui.timingLabel}</dt>
+                      <dd>
+                        {mistake.timingSeconds !== undefined
+                          ? formatLocaleDuration(mistake.timingSeconds, locale)
+                          : ui.notIncluded}
+                      </dd>
+                    </div>
+                  </dl>
+                  {explanationText && <p>{explanationText}</p>}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
 
       <section className="panel">
         <div className="section-heading">
-          <h2>Reviewer Prompts</h2>
-          <span>Use for the debrief</span>
+          <h2>{ui.reviewerPromptsHeading}</h2>
+          <span>{ui.useForDebrief}</span>
         </div>
         <div className="reviewer-prompts">
           {packet.reviewerPrompts.map((prompt) => (
@@ -2965,7 +3039,10 @@ function FrameworksView({
   themeToggle: ReactNode;
   onBack: () => void;
 }) {
-  const lines = FRAMEWORKS_MARKDOWN.trim().split("\n");
+  const { locale } = useLocale();
+  const ui = UI_COPY[locale];
+  const markdown = getFrameworksMarkdown(locale);
+  const lines = markdown.trim().split("\n");
   const sections = lines
     .filter((line) => line.startsWith("## "))
     .map((line) => {
@@ -2977,20 +3054,20 @@ function FrameworksView({
     <div className="stack">
       <header className="top-header">
         <div>
-          <h1>Frameworks</h1>
-          <p>Fast PM mental models for assessment practice</p>
+          <h1>{ui.frameworksTitle}</h1>
+          <p>{ui.frameworksSub}</p>
         </div>
         <div className="header-actions">
           {themeToggle}
           <button className="secondary-button" type="button" onClick={onBack}>
-            Back home
+            {ui.missingResultCta}
           </button>
         </div>
       </header>
 
       <div className="framework-layout">
-        <aside className="framework-toc" aria-label="Framework sections">
-          <strong>Jump to</strong>
+        <aside className="framework-toc" aria-label={ui.frameworkSectionsAria}>
+          <strong>{ui.jumpTo}</strong>
           {sections.map((section) => (
             <a key={section.slug} href={`#${section.slug}`}>
               {section.title}
