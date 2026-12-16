@@ -113,6 +113,54 @@ describe("route helpers", () => {
     });
   });
 
+  it("parses case interview library and known case routes", () => {
+    expect(parseRoute("/case-interview")).toEqual({
+      route: { kind: "caseLibrary" },
+      canonicalPath: "/case-interview",
+    });
+    expect(parseRoute("/case-interview/")).toEqual({
+      route: { kind: "caseLibrary" },
+      canonicalPath: "/case-interview",
+    });
+    expect(parseRoute("/case-interview/checkout-mix")).toEqual({
+      route: { kind: "caseDetail", caseId: "checkout-mix" },
+      canonicalPath: "/case-interview/checkout-mix",
+    });
+    expect(parseRoute("/case-interview/payment-retry/")).toEqual({
+      route: { kind: "caseDetail", caseId: "payment-retry" },
+      canonicalPath: "/case-interview/payment-retry",
+    });
+    expect(parseRoute("/case-interview/duplicate-charge")).toEqual({
+      route: { kind: "caseDetail", caseId: "duplicate-charge" },
+      canonicalPath: "/case-interview/duplicate-charge",
+    });
+
+    expect(parseRoute("/case-interview/unknown-slug")).toEqual({
+      route: { kind: "caseLibrary" },
+      canonicalPath: "/case-interview",
+      message: "unknown_case",
+    });
+    expect(parseRoute("/case-interview/checkout-mix/review")).toEqual({
+      route: { kind: "caseLibrary" },
+      canonicalPath: "/case-interview",
+      message: "unknown_case",
+    });
+    expect(parseRoute("/case-interview/CHECKOUT-MIX")).toEqual({
+      route: { kind: "caseLibrary" },
+      canonicalPath: "/case-interview",
+      message: "unknown_case",
+    });
+
+    expect(pathForRoute({ kind: "caseLibrary" })).toBe("/case-interview");
+    expect(pathForRoute({ kind: "caseDetail", caseId: "payment-retry" })).toBe(
+      "/case-interview/payment-retry"
+    );
+    expect(titleForRoute({ kind: "caseLibrary" })).toBe("Case Interview | PM Bench");
+    expect(titleForRoute({ kind: "caseDetail", caseId: "checkout-mix" })).toBe(
+      "Should we roll back checkout? · Case Interview | PM Bench"
+    );
+  });
+
   it("builds canonical paths and route titles", () => {
     expect(pathForRoute({ kind: "home" })).toBe("/");
     expect(pathForRoute({ kind: "frameworks" })).toBe("/frameworks");

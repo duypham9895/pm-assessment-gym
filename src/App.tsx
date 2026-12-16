@@ -1,12 +1,15 @@
-import type {
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-  ReactNode,
-  RefObject,
-} from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "./cases/cases.css";
 import { APP_NAME, APP_TAGLINE } from "./branding";
+import { CASE_BY_ID, getCaseSpec } from "./cases/catalog";
+import { CaseLibraryView } from "./cases/CaseLibraryView";
+import { CaseWorkspaceView } from "./cases/CaseWorkspaceView";
+import { CASE_COPY } from "./cases/messages";
+import { useCaseInterview } from "./cases/useCaseInterview";
+import { type CaseId, type CaseRun } from "./cases/types";
 import { FRAMEWORKS_MARKDOWN } from "./frameworks";
+import { ModalOverlay, trapFocusInDialog } from "./ModalOverlay";
 import {
   addQuestionVisibleSeconds,
   buildTimingSummary,
@@ -65,7 +68,14 @@ import type {
   Topic,
 } from "./types";
 
-type View = "home" | "test" | "results" | "frameworks" | "sharedReview";
+type View =
+  | "home"
+  | "test"
+  | "results"
+  | "frameworks"
+  | "sharedReview"
+  | "caseLibrary"
+  | "caseDetail";
 type ThemeMode = "light" | "dark";
 type RouteNotice = NonNullable<ParsedRoute["message"]>;
 
@@ -109,6 +119,8 @@ function getSelectionFromRoute(route: AppRoute): {
 function getViewFromRoute(route: AppRoute, resultAttempt: Attempt | null): View {
   if (route.kind === "frameworks") return "frameworks";
   if (route.kind === "sharedReview") return "sharedReview";
+  if (route.kind === "caseLibrary") return "caseLibrary";
+  if (route.kind === "caseDetail") return "caseDetail";
   if (route.kind === "results" && resultAttempt) return "results";
   return "home";
 }
@@ -370,6 +382,8 @@ export default function App() {
   const questionHeadingRef = useRef<HTMLHeadingElement>(null);
   const shortcutHelpOpenerRef = useRef<HTMLElement | null>(null);
   const submittedSessionIds = useRef(new Set<string>());
+  const caseInterview = useCaseInterview();
+  const [dismissedCaseRouteMessage, setDismissedCaseRouteMessage] = useState(false);
 
   const resetActiveSession = useCallback(() => {
     setSession(null);
@@ -380,9 +394,13 @@ export default function App() {
   }, []);
 
   const applyParsedRoute = useCallback(
-    (parsed: ParsedRoute, options?: { keepSession?: boolean }) => {
+    (
+      parsed: ParsedRoute,
+      options?: { keepSession?: boolean; preserveCaseReview?: boolean }
+    ) => {
       setRouteInfo(parsed);
       setAttempts(loadAttempts());
+      setDismissedCaseRouteMessage(false);
 
       if (!options?.keepSession) {
         resetActiveSession();
@@ -419,6 +437,22 @@ export default function App() {
         return;
       }
 
+      if (parsed.route.kind === "caseLibrary") {
+        setLatestAttempt(null);
+        caseInterview.setViewingReviewRunId(null);
+        setView("caseLibrary");
+        return;
+      }
+
+      if (parsed.route.kind === "caseDetail") {
+        setLatestAttempt(null);
+        if (!options?.preserveCaseReview) {
+          caseInterview.setViewingReviewRunId(null);
+        }
+        setView("caseDetail");
+        return;
+      }
+
       if (parsed.route.kind === "results") {
         const routeAttempt = findRouteAttempt(parsed.route);
         setLatestAttempt(routeAttempt);
@@ -429,7 +463,7 @@ export default function App() {
       setLatestAttempt(null);
       setView("home");
     },
-    [resetActiveSession]
+    [caseInterview.setViewingReviewRunId, resetActiveSession]
   );
 
   const navigateToRoute = useCallback(
@@ -440,6 +474,7 @@ export default function App() {
         keepSession?: boolean;
         preserveSearch?: boolean;
         skipScroll?: boolean;
+        preserveCaseReview?: boolean;
       }
     ) => {
       const parsed = parseRoute(pathForRoute(route), { latestAttemptId: getLatestAttemptId() });
@@ -448,7 +483,10 @@ export default function App() {
         options?.replace ? "replaceState" : "pushState",
         options?.preserveSearch ?? false
       );
-      applyParsedRoute(parsed, { keepSession: options?.keepSession });
+      applyParsedRoute(parsed, {
+        keepSession: options?.keepSession,
+        preserveCaseReview: options?.preserveCaseReview,
+      });
 
       if (!options?.skipScroll) {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -481,13 +519,14 @@ export default function App() {
     const handlePopState = () => {
       const parsed = parseCurrentRoute();
       syncBrowserPath(parsed.canonicalPath, "replaceState", true);
+      caseInterview.syncFromStorage();
       applyParsedRoute(parsed);
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [applyParsedRoute]);
+  }, [applyParsedRoute, caseInterview.syncFromStorage]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -897,39 +936,117 @@ export default function App() {
       : routeInfo.message;
   const themeToggle = <ThemeToggle theme={theme} onCycle={cycleTheme} />;
 
-  return (
-    <main className="app-shell">
-      {view === "home" && routeNotice && (
-        <RouteNotice notice={routeNotice} onHome={() => navigateToRoute({ kind: "home" })} />
-      )}
+  const activeCaseMeta = caseInterview.storageState.envelope.activeRun
+    ? {
+        caseId: caseInterview.storageState.envelope.activeRun.caseId,
+        title: CASE_BY_ID[caseInterview.storageState.envelope.activeRun.caseId].title,
+        stage: caseInterview.storageState.envelope.activeRun.stage,
+      }
+    : null;
+  const activeDetailSpec =
+    routeInfo.route.kind === "caseDetail"
+      ? getCaseSpec(routeInfo.route.caseId)
+      : undefined;
 
-      {view === "home" && (
-        <HomeView
-          attempts={attempts}
-          selectedMode={selectedMode}
-          selectedFeedbackMode={selectedFeedbackMode}
-          selectedTopic={selectedTopic}
-          questionBankTotal={QUESTIONS.length}
-          topicQuestionCounts={topicQuestionCounts}
-          themeToggle={themeToggle}
-          onModeChange={(mode) =>
-            navigateToAssessment(mode, selectedFeedbackMode, selectedTopic)
-          }
-          onFeedbackModeChange={(feedbackMode) =>
-            navigateToAssessment(selectedMode, feedbackMode, selectedTopic)
-          }
-          onTopicChange={(topic) =>
-            navigateToAssessment(selectedMode, selectedFeedbackMode, topic)
-          }
-          onStart={() => startSession()}
-          onBaselineMock={() => startSession({ mode: "full_mock", feedbackMode: "exam" })}
-          onWeakTopicDrill={(topic) =>
-            startSession({ mode: "topic_drill", feedbackMode: "practice", topic })
-          }
-          onFrameworks={() => navigateToRoute({ kind: "frameworks" })}
-          onSharedReview={() => navigateToRoute({ kind: "sharedReview" })}
-        />
-      )}
+  return (
+    <>
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+      <main id="main-content" className="app-shell">
+        {view === "home" && routeNotice && (
+          <RouteNotice notice={routeNotice} onHome={() => navigateToRoute({ kind: "home" })} />
+        )}
+
+        {view === "home" && (
+          <HomeView
+            attempts={attempts}
+            selectedMode={selectedMode}
+            selectedFeedbackMode={selectedFeedbackMode}
+            selectedTopic={selectedTopic}
+            questionBankTotal={QUESTIONS.length}
+            topicQuestionCounts={topicQuestionCounts}
+            activeCaseRun={activeCaseMeta}
+            themeToggle={themeToggle}
+            onModeChange={(mode) =>
+              navigateToAssessment(mode, selectedFeedbackMode, selectedTopic)
+            }
+            onFeedbackModeChange={(feedbackMode) =>
+              navigateToAssessment(selectedMode, feedbackMode, selectedTopic)
+            }
+            onTopicChange={(topic) =>
+              navigateToAssessment(selectedMode, selectedFeedbackMode, topic)
+            }
+            onStart={() => startSession()}
+            onBaselineMock={() => startSession({ mode: "full_mock", feedbackMode: "exam" })}
+            onWeakTopicDrill={(topic) =>
+              startSession({ mode: "topic_drill", feedbackMode: "practice", topic })
+            }
+            onCaseInterview={() => navigateToRoute({ kind: "caseLibrary" })}
+            onFrameworks={() => navigateToRoute({ kind: "frameworks" })}
+            onSharedReview={() => navigateToRoute({ kind: "sharedReview" })}
+          />
+        )}
+
+        {view === "caseLibrary" && (
+          <CaseLibraryView
+            storageState={caseInterview.storageState}
+            routeMessage={
+              !dismissedCaseRouteMessage && routeInfo.message === "unknown_case"
+                ? "unknown_case"
+                : undefined
+            }
+            themeToggle={themeToggle}
+            onBackHome={() => navigateToRoute({ kind: "home" })}
+            onDismissRouteMessage={() => setDismissedCaseRouteMessage(true)}
+            onOpenCase={(caseId) =>
+              navigateToRoute({ kind: "caseDetail", caseId })
+            }
+            onOpenReview={(caseId, runId) => {
+              caseInterview.setViewingReviewRunId(runId);
+              navigateToRoute(
+                { kind: "caseDetail", caseId },
+                { preserveCaseReview: true }
+              );
+            }}
+            onClearCaseData={caseInterview.clearAllCases}
+          />
+        )}
+
+        {view === "caseDetail" && activeDetailSpec && (
+          <CaseWorkspaceView
+            spec={activeDetailSpec}
+            storageState={caseInterview.storageState}
+            viewingReviewRunId={caseInterview.viewingReviewRunId}
+            themeToggle={themeToggle}
+            onBackToLibrary={() => navigateToRoute({ kind: "caseLibrary" })}
+            onOpenCase={(caseId) =>
+              navigateToRoute({ kind: "caseDetail", caseId })
+            }
+            onOpenReview={(runId) => caseInterview.setViewingReviewRunId(runId)}
+            onCloseReview={() => caseInterview.setViewingReviewRunId(null)}
+            onStartCase={caseInterview.startCase}
+            onDiscardIncompatible={caseInterview.discardIncompatible}
+            onDiscardActiveCase={caseInterview.discardActiveCase}
+            onSelectStance={caseInterview.selectStance}
+            onUpdateDraft={caseInterview.updateDraft}
+            onRevealFact={caseInterview.revealFact}
+            onRevealHint={caseInterview.revealHint}
+            onSubmitInitial={caseInterview.submitInitial}
+            onSubmitRevision={caseInterview.submitRevision}
+            onSubmitTransfer={caseInterview.submitTransfer}
+            onSaveCriterionRating={(runId, params) =>
+              caseInterview.saveCriterionRating(activeDetailSpec.id, runId, params)
+            }
+            onUpdateTransferReview={(runId, transferReview) =>
+              caseInterview.updateTransferReview(
+                activeDetailSpec.id,
+                runId,
+                transferReview
+              )
+            }
+          />
+        )}
 
       {view === "test" && session && currentQuestion && (
         <TestView
@@ -1005,87 +1122,7 @@ export default function App() {
         />
       )}
     </main>
-  );
-}
-
-const FOCUSABLE_SELECTOR =
-  "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
-
-function getFocusableElements(container: HTMLElement) {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) =>
-      !element.hasAttribute("disabled") &&
-      element.getAttribute("aria-hidden") !== "true" &&
-      element.getAttribute("hidden") === null
-  );
-}
-
-function trapFocusInDialog(event: ReactKeyboardEvent<HTMLDivElement>, dialog: HTMLElement | null) {
-  if (event.key !== "Tab") return;
-  if (!dialog) return;
-
-  const focusableElements = getFocusableElements(dialog);
-  if (focusableElements.length === 0) {
-    event.preventDefault();
-    return;
-  }
-
-  const firstElement = focusableElements[0];
-  const lastElement = focusableElements[focusableElements.length - 1];
-
-  if (event.shiftKey && document.activeElement === firstElement) {
-    event.preventDefault();
-    lastElement.focus();
-  } else if (!event.shiftKey && document.activeElement === lastElement) {
-    event.preventDefault();
-    firstElement.focus();
-  }
-}
-
-function ModalOverlay({
-  children,
-  className = "",
-  dialogRef,
-  labelledBy,
-  onClose,
-  onKeyDown,
-}: {
-  children: ReactNode;
-  className?: string;
-  dialogRef: RefObject<HTMLDivElement | null>;
-  labelledBy: string;
-  onClose: () => void;
-  onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
-}) {
-  useEffect(() => {
-    const handleDocumentKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose();
-    };
-
-    document.addEventListener("keydown", handleDocumentKeyDown);
-    return () => document.removeEventListener("keydown", handleDocumentKeyDown);
-  }, [onClose]);
-
-  const handleOverlayClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) {
-      onClose();
-    }
-  };
-
-  return (
-    <div className="modal-overlay" onClick={handleOverlayClick} onKeyDown={onKeyDown}>
-      <div
-        className={`modal-dialog ${className}`.trim()}
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-      >
-        {children}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -1223,6 +1260,26 @@ function ThemeToggle({ theme, onCycle }: { theme: ThemeMode; onCycle: () => void
       aria-label={`${label}. Switch to ${next} theme.`}
       title={`${label} — click for ${next}`}
     >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {theme === "light" ? (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </>
+        ) : (
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        )}
+      </svg>
       <span>Theme: {theme === "light" ? "Light" : "Dark"}</span>
     </button>
   );
@@ -1244,6 +1301,7 @@ type HomeViewProps = {
   selectedTopic: Topic;
   questionBankTotal: number;
   topicQuestionCounts: Record<Topic, number>;
+  activeCaseRun?: { caseId: CaseId; title: string; stage: CaseRun["stage"] } | null;
   themeToggle: ReactNode;
   onModeChange: (mode: SessionMode) => void;
   onFeedbackModeChange: (mode: FeedbackMode) => void;
@@ -1251,6 +1309,7 @@ type HomeViewProps = {
   onStart: () => void;
   onBaselineMock: () => void;
   onWeakTopicDrill: (topic: Topic) => void;
+  onCaseInterview: () => void;
   onFrameworks: () => void;
   onSharedReview: () => void;
 };
@@ -1262,6 +1321,7 @@ function HomeView({
   selectedTopic,
   questionBankTotal,
   topicQuestionCounts,
+  activeCaseRun,
   themeToggle,
   onModeChange,
   onFeedbackModeChange,
@@ -1269,6 +1329,7 @@ function HomeView({
   onStart,
   onBaselineMock,
   onWeakTopicDrill,
+  onCaseInterview,
   onFrameworks,
   onSharedReview,
 }: HomeViewProps) {
@@ -1478,6 +1539,21 @@ function HomeView({
             <span>{selectedMode === "full_mock" ? "mock length" : "drill cap"}</span>
           </div>
         </div>
+      </section>
+
+      <section className="panel case-home-entry" aria-labelledby="case-home-heading">
+        <div className="case-home-copy">
+          <h2 id="case-home-heading">Case Interview</h2>
+          <p>{CASE_COPY.librarySummary}</p>
+          {activeCaseRun && (
+            <p className="case-home-active">
+              In progress in this tab: {activeCaseRun.title}
+            </p>
+          )}
+        </div>
+        <button type="button" className="secondary-button" onClick={onCaseInterview}>
+          {activeCaseRun ? "Resume Case Interview" : "Case Interview"}
+        </button>
       </section>
 
       <section className="panel">
