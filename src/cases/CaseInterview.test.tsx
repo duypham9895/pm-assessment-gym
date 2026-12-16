@@ -1,0 +1,230 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import { QUESTIONS } from "../questions";
+import { saveActiveSessionSnapshot } from "../storage";
+import { CASE_COPY } from "./messages";
+import { CASE_STORAGE_KEY, resetInMemoryCaseStorageForTests } from "./storage";
+
+function renderAt(path: string) {
+  window.history.pushState({}, "", path);
+  return render(<App />);
+}
+
+afterEach(() => {
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+  resetInMemoryCaseStorageForTests();
+  window.history.replaceState({}, "", "/");
+  vi.restoreAllMocks();
+});
+
+describe("Case Interview end-to-end flows (T01-T09)", () => {
+  it("enters from Home, handles case routes, trailing slash, invalid slugs, and titles (T01)", async () => {
+    const user = userEvent.setup();
+    renderAt("/");
+
+    await user.click(screen.getByRole("button", { name: "Case Interview" }));
+    expect(window.location.pathname).toBe("/case-interview");
+    expect(document.title).toBe("Case Interview | PM Bench");
+    expect(screen.getByRole("heading", { level: 1, name: "Case Interview" })).toBeInTheDocument();
+
+    const firstViewButton = screen.getAllByRole("button", { name: "View case" })[0];
+    await user.click(firstViewButton);
+    expect(window.location.pathname).toBe("/case-interview/checkout-mix");
+    expect(document.title).toBe("Should we roll back checkout? · Case Interview | PM Bench");
+
+    const invalid = renderAt("/case-interview/nonexistent-case");
+    expect(window.location.pathname).toBe("/case-interview");
+    expect(screen.getByText(CASE_COPY.unknownCase)).toBeInTheDocument();
+    invalid.unmount();
+
+    renderAt("/case-interview/payment-retry/");
+    expect(window.location.pathname).toBe("/case-interview/payment-retry");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Should we disable retries?" })
+    ).toBeInTheDocument();
+  });
+
+  it("enforces hidden fact gates in Case B & Case C and focuses repeated fact requests (T02)", async () => {
+    const user = userEvent.setup();
+    renderAt("/case-interview/payment-retry");
+
+    // Brief must not expose unrevealed numbers or future answers
+    expect(document.body.textContent).not.toContain("920");
+    expect(document.body.textContent).not.toContain("1,150");
+    expect(document.body.textContent).not.toContain("How often can the same order");
+
+    await user.click(screen.getByRole("button", { name: "Start case" }));
+
+    // Initial investigate must still hide 920 and 1,150 until requested
+    expect(document.body.textContent).not.toContain("920");
+    expect(document.body.textContent).not.toContain("1,150");
+
+    const defBtn = screen.getByRole("button", {
+      name: /How is dashboard success defined\?/i,
+    });
+    await user.click(defBtn);
+    await user.click(defBtn);
+
+    const revealedCards = screen.getAllByText(
+      "Successful payment attempts divided by all attempts, including retries."
+    );
+    expect(revealedCards).toHaveLength(1);
+
+    // Case C hides 10,000 and 5/3/4 counts initially
+    const dup = renderAt("/case-interview/duplicate-charge");
+    expect(dup.container.textContent).not.toContain("10,000");
+    dup.unmount();
+  });
+
+  it("completes checkout end-to-end with validation, self-review quote guard, and persistence (T04, T06, T07)", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderAt("/case-interview/checkout-mix");
+
+    await user.click(screen.getByRole("button", { name: "Start case" }));
+
+    // Empty submit and missing stance guard
+    await user.click(screen.getByRole("button", { name: "Submit recommendation" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(CASE_COPY.noStance);
+
+    await user.click(screen.getByLabelText("Keep the incident open"));
+    await user.click(screen.getByRole("button", { name: "Submit recommendation" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(CASE_COPY.emptyAnswer);
+
+    // Draft survives across fact request and hint
+    const initialInput = screen.getByLabelText("Your recommendation");
+    await user.type(
+      initialInput,
+      "Saved stayed at 95% and new stayed at 75%. Keep incident open and check saved-card eligibility."
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Can we check saved-card visibility\?/i })
+    );
+    await user.click(screen.getByRole("button", { name: "Get a hint" }));
+    expect(initialInput).toHaveValue(
+      "Saved stayed at 95% and new stayed at 75%. Keep incident open and check saved-card eligibility."
+    );
+
+    await user.click(screen.getByRole("button", { name: "Submit recommendation" }));
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Defend and revise" })
+    ).toBeInTheDocument();
+
+    // Refresh preserves revise stage and draft
+    await user.type(
+      screen.getByLabelText("Revised recommendation"),
+      "Pause rollout while verifying saved-card visibility on the new version."
+    );
+    unmount();
+
+    const remounted = renderAt("/case-interview/checkout-mix");
+    expect(screen.getByLabelText("Revised recommendation")).toHaveValue(
+      "Pause rollout while verifying saved-card visibility on the new version."
+    );
+
+    await user.click(screen.getByRole("button", { name: "Submit revision" }));
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Transfer question" })
+    ).toBeInTheDocument();
+
+    await user.type(
+      screen.getByLabelText("Your transfer response"),
+      "Inspect device mix change between mobile and desktop before blaming the redesign."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit response" }));
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Decision before and after" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("One defensible answer")).toBeInTheDocument();
+    expect(screen.getAllByText("Source: Self-review").length).toBeGreaterThanOrEqual(1);
+
+    // Hint was taken in investigate, so measurement independent option is disabled
+    const measurementSelect = screen.getByLabelText(
+      "Self-rating for Measurement & unit"
+    ) as HTMLSelectElement;
+    const indepOption = within(measurementSelect).getByRole("option", {
+      name: /Demonstrated independently/i,
+    }) as HTMLOptionElement;
+    expect(indepOption.disabled).toBe(true);
+
+    // Reject fabricated quote on Inference without wiping draft
+    const inferenceSelect = screen.getByLabelText(
+      "Self-rating for Causal & inference limits"
+    );
+    await user.selectOptions(inferenceSelect, "independent");
+    await user.type(
+      screen.getByLabelText("Supporting passage from initial response"),
+      "Fabricated non-existent quote"
+    );
+    await user.click(screen.getAllByRole("button", { name: "Save rating" })[0]);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      CASE_COPY.invalidQuoteMissingFromSource
+    );
+
+    // Refresh on review returns cleanly to Brief with Review button available
+    remounted.unmount();
+    renderAt("/case-interview/checkout-mix");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    const reviewBtn = screen.getByRole("button", { name: "Review" });
+    await user.click(reviewBtn);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Decision before and after" })
+    ).toBeInTheDocument();
+  });
+
+  it("handles Vietnamese input, inert literal markup, and MCQ isolation (T08, T09)", async () => {
+    const user = userEvent.setup();
+
+    // Seed an active timed Full Mock snapshot before visiting Case Interview
+    const mockQuestions = QUESTIONS.slice(0, 21);
+    const savedAt = "2026-05-24T01:00:00.000Z";
+    saveActiveSessionSnapshot({
+      version: 1,
+      routePath: "/full-mock/exam",
+      savedAt,
+      remainingSeconds: 1700,
+      confidenceDrafts: {},
+      session: {
+        id: "session-keep",
+        mode: "full_mock",
+        feedbackMode: "exam",
+        startedAt: "2026-05-24T00:55:00.000Z",
+        timeLimitSeconds: 1800,
+        questionIds: mockQuestions.map((q) => q.id),
+        answers: {},
+        currentQuestionIndex: 0,
+      },
+    });
+
+    const { container } = renderAt("/case-interview/checkout-mix");
+    await user.click(screen.getByRole("button", { name: "Start case" }));
+
+    const answerBox = screen.getByLabelText("Your recommendation");
+    const viAndMarkup =
+      "Giữ sự cố mở để kiểm tra <script>window.__xss=1</script> hiển thị thẻ đã lưu.";
+    fireEvent.change(answerBox, { target: { value: viAndMarkup } });
+
+    // Typing MCQ shortcut keys '1', '?', or ArrowRight inside case view must not trigger MCQ UI
+    await user.type(answerBox, " 123?");
+    fireEvent.keyDown(window, { key: "?", code: "Slash", shiftKey: true });
+    expect(
+      screen.queryByRole("dialog", { name: "Keyboard shortcuts" })
+    ).not.toBeInTheDocument();
+
+    // Literal markup rendered inert
+    expect(container.querySelector("script")).toBeNull();
+    expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
+
+    // Timed MCQ snapshot in localStorage stays completely intact with original savedAt & remainingSeconds
+    const persistedTimed = JSON.parse(
+      window.localStorage.getItem("pm-assessment-active-session-v1")!
+    );
+    expect(persistedTimed.savedAt).toBe(savedAt);
+    expect(persistedTimed.remainingSeconds).toBe(1700);
+    expect(window.location.search).toBe("");
+    expect(window.sessionStorage.getItem(CASE_STORAGE_KEY)).toContain("Giữ sự cố mở");
+  });
+});

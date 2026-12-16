@@ -2,9 +2,9 @@
 
 ## Project Memory
 
-PM Assessment Gym is a single-page React + TypeScript app for timed Product Manager analytical assessment practice. The current product is a practice accelerator, not a broad learning platform: help Edward set a baseline, review mistakes, drill weak topics, and refresh PM frameworks quickly.
+PM Bench is a single-page React + TypeScript app for timed Product Manager analytical assessment practice and guided Case Interview reasoning drills. The current product is a practice accelerator, not a broad learning platform: help candidates set a baseline, review mistakes, drill weak topics, practice incomplete-evidence payments cases, and refresh PM frameworks quickly.
 
-The app is deployed from `main` to Vercel. The live demo listed in `README.md` is `https://pm-assessment-lime.vercel.app`.
+The app is deployed from `main` to Vercel. The live demo listed in `README.md` is `https://pmbench.duypham.me`.
 
 ## Principal Rules
 
@@ -31,7 +31,8 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 - Full Mock: 21 questions, 30-minute timer, auto-submit at time zero, topic weighting `4/3/4/3/4/3` in `TOPIC_ORDER`.
 - Topic order: Product Analytics, Data Literacy, Chart Interpretation, Inductive Reasoning, Data Interpretation, A/B Testing.
 - Topic Drill: up to 10 questions from one topic, 90 seconds per question.
-- Question bank: 120 original questions, 20 per topic, five choices per question, balanced correct-answer letters.
+- Question bank: 121 original questions (at least 20 per topic), five choices per question, balanced correct-answer letters.
+- Case Interview is a separate guided mode (`/case-interview` and `/case-interview/:caseId`) stored in `sessionStorage` (`pm-bench:case-interview:v1`), completely isolated from MCQ `SessionMode`, timed `localStorage` snapshots, scoring, and `/shared-review` packets.
 - Practice mode shows feedback immediately and then locks the revealed answer and confidence. Do not let click handlers or keyboard shortcuts mutate locked practice answers.
 - Exam mode hides feedback until submit and keeps answers editable before submission.
 - The question navigator should show current/answered/unanswered state only. Do not color answered pills as correct or wrong.
@@ -51,8 +52,9 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 
 ## Architecture Map
 
-- `src/App.tsx`: owns internal views (`home`, `test`, `results`, `frameworks`), session state, timer, submission, shortcut integration, theme, and UI components.
-- `src/questions.ts`: topic labels/order, full mock distribution, difficulty distribution, and the 120-question bank.
+- `src/App.tsx`: owns internal views (`home`, `test`, `results`, `frameworks`, `sharedReview`, `caseLibrary`, `caseDetail`), session state, timer, submission, shortcut integration, theme, and UI components.
+- `src/cases/`: Case Interview catalog (`checkout-mix`, `payment-retry`, `duplicate-charge`), pure math, deterministic state machine, schema-validated `sessionStorage` recovery, and scoped UI views (`cases.css`).
+- `src/questions.ts`: topic labels/order, full mock distribution, difficulty distribution, and the 121-question bank.
 - `src/scoring.ts`: shuffling, full mock selection, topic drill selection, scoring, weakest-topic detection, review building, and wrong-review priority.
 - `src/storage.ts`: localStorage helpers for attempts, shortcut mode, and first-time keyboard tip dismissal.
 - `src/shortcuts.ts`: shortcut definitions, key matching, and target guards.

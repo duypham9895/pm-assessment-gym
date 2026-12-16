@@ -1,4 +1,6 @@
 import { APP_NAME } from "./branding";
+import { CASE_BY_ID, getCaseSpec } from "./cases/catalog";
+import type { CaseId } from "./cases/types";
 import { TOPIC_LABELS } from "./questions";
 import type { FeedbackMode, SessionMode, Topic } from "./types";
 
@@ -12,12 +14,14 @@ export type AppRoute =
     }
   | { kind: "frameworks" }
   | { kind: "sharedReview" }
-  | { kind: "results"; attemptId: string };
+  | { kind: "results"; attemptId: string }
+  | { kind: "caseLibrary" }
+  | { kind: "caseDetail"; caseId: CaseId };
 
 export type ParsedRoute = {
   route: AppRoute;
   canonicalPath: string;
-  message?: "unknown_route" | "unknown_topic" | "missing_result";
+  message?: "unknown_route" | "unknown_topic" | "missing_result" | "unknown_case";
 };
 
 const TOPIC_SLUGS: Record<Topic, string> = {
@@ -62,6 +66,14 @@ function homeFallback(message?: ParsedRoute["message"]): ParsedRoute {
   };
 }
 
+function caseLibraryFallback(message?: ParsedRoute["message"]): ParsedRoute {
+  return {
+    route: { kind: "caseLibrary" },
+    canonicalPath: "/case-interview",
+    ...(message ? { message } : {}),
+  };
+}
+
 export function topicToSlug(topic: Topic): string {
   return TOPIC_SLUGS[topic];
 }
@@ -75,6 +87,8 @@ export function pathForRoute(route: AppRoute): string {
   if (route.kind === "frameworks") return "/frameworks";
   if (route.kind === "sharedReview") return "/shared-review";
   if (route.kind === "results") return `/results/${encodeURIComponent(route.attemptId)}`;
+  if (route.kind === "caseLibrary") return "/case-interview";
+  if (route.kind === "caseDetail") return `/case-interview/${route.caseId}`;
 
   if (route.mode === "full_mock") {
     return `/full-mock/${route.feedbackMode}`;
@@ -102,6 +116,22 @@ export function parseRoute(
 
   if (segments.length === 1 && segments[0] === "shared-review") {
     return { route: { kind: "sharedReview" }, canonicalPath: "/shared-review" };
+  }
+
+  if (segments[0] === "case-interview") {
+    if (segments.length === 1) {
+      return { route: { kind: "caseLibrary" }, canonicalPath: "/case-interview" };
+    }
+    if (segments.length === 2 && segments[1]) {
+      const spec = getCaseSpec(segments[1]);
+      if (spec) {
+        return {
+          route: { kind: "caseDetail", caseId: spec.id },
+          canonicalPath: `/case-interview/${spec.id}`,
+        };
+      }
+    }
+    return caseLibraryFallback("unknown_case");
   }
 
   if (segments[0] === "full-mock") {
@@ -189,6 +219,10 @@ export function titleForRoute(route: AppRoute): string {
   if (route.kind === "frameworks") return `Frameworks | ${APP_NAME}`;
   if (route.kind === "sharedReview") return `Shared Review | ${APP_NAME}`;
   if (route.kind === "results") return `Results | ${APP_NAME}`;
+  if (route.kind === "caseLibrary") return `Case Interview | ${APP_NAME}`;
+  if (route.kind === "caseDetail") {
+    return `${CASE_BY_ID[route.caseId].title} · Case Interview | ${APP_NAME}`;
+  }
 
   const feedbackLabel = route.feedbackMode === "exam" ? "Exam" : "Practice";
   if (route.mode === "full_mock") {
