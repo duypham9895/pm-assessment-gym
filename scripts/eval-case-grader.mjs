@@ -62,13 +62,17 @@ const {
 const goldenPath = path.join(projectRoot, "docs/evals/golden-case-responses.json");
 const dataset = JSON.parse(fs.readFileSync(goldenPath, "utf8"));
 
-if (!Array.isArray(dataset) || dataset.length < 20) {
-  console.error("Eval harness error: golden dataset must contain at least 20 test cases.");
+if (!Array.isArray(dataset) || dataset.length < 30) {
+  console.error("Eval harness error: golden dataset must contain at least 30 test cases.");
   process.exit(1);
 }
 
 const errors = [];
 const costs = [];
+const caseStats = {};
+for (const caseId of Object.keys(CASE_BY_ID)) {
+  caseStats[caseId] = { count: 0, locales: new Set() };
+}
 let totalFabricatedRejected = 0;
 let totalHintDowngrades = 0;
 
@@ -78,6 +82,8 @@ for (const item of dataset) {
     errors.push(`${item.id}: unknown caseId ${item.caseId}`);
     continue;
   }
+  caseStats[item.caseId].count += 1;
+  caseStats[item.caseId].locales.add(item.locale);
 
   const prompts = buildCaseEvaluationPrompts({
     spec,
@@ -151,6 +157,15 @@ for (const item of dataset) {
     outputTokens: item.simulatedTokens.output,
   });
   costs.push(costUsd);
+}
+
+for (const [caseId, stats] of Object.entries(caseStats)) {
+  if (stats.count < 4) {
+    errors.push(`${caseId}: expected at least 4 golden eval items, got ${stats.count}`);
+  }
+  if (!stats.locales.has("en") || !stats.locales.has("vi")) {
+    errors.push(`${caseId}: expected both 'en' and 'vi' golden coverage`);
+  }
 }
 
 const sortedCosts = [...costs].sort((a, b) => a - b);

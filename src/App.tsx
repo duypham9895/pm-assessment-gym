@@ -1,7 +1,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./cases/cases.css";
-import { APP_NAME } from "./branding";
+import { APP_NAME, APP_URL } from "./branding";
 import { getCaseSpec } from "./cases/catalog";
 import { CaseLibraryView } from "./cases/CaseLibraryView";
 import { CaseWorkspaceView } from "./cases/CaseWorkspaceView";
@@ -494,6 +494,23 @@ export default function App() {
   useEffect(() => {
     document.title = titleForRoute(routeInfo.route, locale);
   }, [locale, routeInfo.route]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const canonicalHref = `${APP_URL}${routeInfo.canonicalPath}`;
+    const existing = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (existing) {
+      existing.href = canonicalHref;
+      return;
+    }
+    const link = document.createElement("link");
+    link.rel = "canonical";
+    link.href = canonicalHref;
+    document.head.appendChild(link);
+    return () => {
+      link.remove();
+    };
+  }, [routeInfo.canonicalPath]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

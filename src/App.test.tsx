@@ -1357,4 +1357,18 @@ describe("shared results review", () => {
     sharedView.unmount();
     expect(document.querySelector('meta[name="robots"]')).toBeNull();
   });
+
+  it("syncs <link rel='canonical'> href across navigation routes", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderAt("/");
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
+      "https://pmbench.duypham.me/"
+    );
+    await user.click(screen.getByRole("button", { name: "Frameworks" }));
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
+      "https://pmbench.duypham.me/frameworks"
+    );
+    unmount();
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+  });
 });
