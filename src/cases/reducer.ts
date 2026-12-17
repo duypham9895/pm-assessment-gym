@@ -245,11 +245,13 @@ export function updateCriterionSelfRating(
     source?: Source;
     quote?: string;
     missing?: string;
+    origin?: "self" | "model_suggestion";
   }
 ): ReducerResult {
   const guard = assertActiveContext(run, spec, params.runId, ["review"]);
   if (guard) return guard;
 
+  const origin = params.origin ?? "self";
   const nextRatings = { ...run.ratings };
 
   if (params.level === "unassessed") {
@@ -265,7 +267,7 @@ export function updateCriterionSelfRating(
     }
     nextRatings[params.skill] = {
       level: "not_yet",
-      origin: "self",
+      origin,
       missing: missingText,
     };
     return ok({ ...run, ratings: nextRatings }, true);
@@ -287,7 +289,7 @@ export function updateCriterionSelfRating(
     }
     nextRatings[params.skill] = {
       level: "independent",
-      origin: "self",
+      origin,
       evidence: { source: "initial", quote: quoteText },
     };
     return ok({ ...run, ratings: nextRatings }, true);
@@ -306,7 +308,7 @@ export function updateCriterionSelfRating(
 
   nextRatings[params.skill] = {
     level: "after_prompt",
-    origin: "self",
+    origin,
     evidence: { source, quote: quoteText },
   };
   return ok({ ...run, ratings: nextRatings }, true);

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { QUESTIONS } from "../questions";
 import { saveActiveSessionSnapshot } from "../storage";
+import { CASE_BY_ID, CASE_SPECS } from "./catalog";
 import { CASE_COPY } from "./messages";
 import { CASE_STORAGE_KEY, resetInMemoryCaseStorageForTests } from "./storage";
 
@@ -300,5 +301,116 @@ describe("Case Interview end-to-end flows (T01-T09)", () => {
       screen.getByText("Đã ghi nhận. Cảm ơn bạn đã góp ý cho bộ case tiếp theo.")
     ).toBeInTheDocument();
     unmount();
+  });
+
+  it("renders all 9 bilingual cases and handles AI rubric suggestion 503 fallback and 200 apply flow", async () => {
+    const user = userEvent.setup();
+    const libView = renderAt("/case-interview");
+
+    expect(CASE_SPECS).toHaveLength(9);
+    for (const spec of CASE_SPECS) {
+      expect(
+        screen.getByRole("heading", { level: 3, name: spec.title })
+      ).toBeInTheDocument();
+    }
+    expect(
+      screen.getByRole("heading", {
+        level: 3,
+        name: "Should we ship the +9pt higher-accuracy AI support model?",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 3,
+        name: "How should we re-price an unlimited $49 AI plan bleeding margin?",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 3,
+        name: "Should we scale our $49 Lite tier after 60 rapid signups?",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 3,
+        name: "MRR grew +$30k while gross margin fell 28pts — what do you cut?",
+      })
+    ).toBeInTheDocument();
+    expect(CASE_BY_ID["ai-eval-launch-gate"]).toBeDefined();
+    libView.unmount();
+
+    const initialDraft =
+      "Prioritize 2w cryptogram mandate, 1w GL export, 4w reconciliation fix, and 1w buffer.";
+    const revisionDraft =
+      "Hold full two-way ERP sync to Q2 unless signed conditional enterprise deals expand.";
+
+    let evalMode: "disabled" | "ok" = "disabled";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      if (url.includes("/api/case-evaluate")) {
+        if (evalMode === "disabled") {
+          return new Response(JSON.stringify({ ok: false, code: "ai_disabled" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            model: "google/gemini-3-flash",
+            estimatedCostUsd: 0.0019,
+            fabricatedQuotesRejected: 0,
+            ratings: {
+              measurement: {
+                level: "independent",
+                origin: "model_suggestion",
+                evidence: {
+                  source: "initial",
+                  quote: initialDraft,
+                },
+              },
+            },
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true, stored: false }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    renderAt("/case-interview/roadmap-binding-constraint");
+    await user.click(screen.getByRole("button", { name: "Start case" }));
+    await user.click(
+      screen.getByLabelText("Slice mandate (2w) + ERP export (1w) + reconciliation (4w) + 1w buffer")
+    );
+    await user.type(screen.getByLabelText("Your recommendation"), initialDraft);
+    await user.click(screen.getByRole("button", { name: "Submit recommendation" }));
+    await user.type(screen.getByLabelText("Revised recommendation"), revisionDraft);
+    await user.click(screen.getByRole("button", { name: "Submit revision" }));
+    await user.click(screen.getByRole("button", { name: "Skip this question" }));
+
+    await user.click(screen.getByRole("button", { name: "Get AI rubric suggestion" }));
+    expect(screen.getByText(CASE_COPY.aiFallback)).toBeInTheDocument();
+    expect(
+      screen.getByText("Guided mode is available. Your answer is still here.")
+    ).toBeInTheDocument();
+
+    evalMode = "ok";
+    await user.click(screen.getByRole("button", { name: "Get AI rubric suggestion" }));
+    expect(
+      screen.getByText("AI suggestion · Demonstrated independently")
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Apply suggestion" }));
+    expect(
+      screen.getByText("Saved: Demonstrated independently (AI suggestion)")
+    ).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(CASE_STORAGE_KEY)).toContain("model_suggestion");
   });
 });

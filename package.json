@@ -1,9 +1,11 @@
 {
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "validate:questions": "node scripts/validate-question-bank.mjs",
     "validate:i18n": "node scripts/validate-i18n.mjs",
+    "eval:cases": "node scripts/eval-case-grader.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
@@ -18,10 +20,12 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "^4.0.3",
     "@vitejs/plugin-react": "latest",
+    "ai": "^7.1.9",
     "react": "latest",
     "react-dom": "latest",
     "typescript": "latest",
-    "vite": "latest"
+    "vite": "latest",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",

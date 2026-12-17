@@ -318,7 +318,7 @@ describe("case interview reducer & scoring contract (T03, T04, T06)", () => {
     });
 
     const recCyclic = recommendNextCase({
-      currentCaseId: "roadmap-binding-constraint",
+      currentCaseId: "commercial-margin-recovery",
       ratings: {},
       completedRuns: {
         "checkout-mix": [run],
@@ -326,6 +326,10 @@ describe("case interview reducer & scoring contract (T03, T04, T06)", () => {
         "duplicate-charge": [{ ...run, caseId: "duplicate-charge" }],
         "discovery-signal-trap": [{ ...run, caseId: "discovery-signal-trap" }],
         "roadmap-binding-constraint": [{ ...run, caseId: "roadmap-binding-constraint" }],
+        "ai-eval-launch-gate": [{ ...run, caseId: "ai-eval-launch-gate" }],
+        "ai-pricing-packaging": [{ ...run, caseId: "ai-pricing-packaging" }],
+        "strategy-wedge-cannibalization": [{ ...run, caseId: "strategy-wedge-cannibalization" }],
+        "commercial-margin-recovery": [{ ...run, caseId: "commercial-margin-recovery" }],
       },
       catalogVersions: CATALOG_VERSIONS,
     });

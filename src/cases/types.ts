@@ -4,6 +4,10 @@ export const CASE_ORDER = [
   "duplicate-charge",
   "discovery-signal-trap",
   "roadmap-binding-constraint",
+  "ai-eval-launch-gate",
+  "ai-pricing-packaging",
+  "strategy-wedge-cannibalization",
+  "commercial-margin-recovery",
 ] as const;
 
 export type CaseId = (typeof CASE_ORDER)[number];

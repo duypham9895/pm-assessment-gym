@@ -40,6 +40,61 @@ export const CASE_FIXTURES = {
     reconciliationChurnedAccounts: 15,
     midMarketMrrUsd: 500,
   },
+  "ai-eval-launch-gate": {
+    seatPriceUsd: 29,
+    baseline: {
+      qualityScorePct: 72,
+      p95LatencyMs: 1900,
+      hallucinationRatePct: 2.0,
+      costPerTicketUsd: 0.015,
+      monthlyTicketsPerSeat: 400,
+    },
+    candidate: {
+      qualityScorePct: 81,
+      p95LatencyMs: 4600,
+      hallucinationRatePct: 4.5,
+      regulatedHallucinationRatePct: 9.2,
+      costPerTicketUsd: 0.065,
+      monthlyTicketsPerSeat: 400,
+    },
+    hybridSimpleShare: 0.7,
+  },
+  "ai-pricing-packaging": {
+    totalAccounts: 1000,
+    flatPriceUsd: 49,
+    standardAccounts: 900,
+    standardAvgRuns: 140,
+    powerAccounts: 100,
+    powerAvgRuns: 2600,
+    costPerRunUsd: 0.04,
+    cachedCostPerRunUsd: 0.015,
+    includedRuns: 500,
+    overagePerRunUsd: 0.05,
+  },
+  "strategy-wedge-cannibalization": {
+    coreAccounts: 120,
+    corePriceUsd: 400,
+    liteSignups: 60,
+    litePriceUsd: 49,
+    liteCannibalizedMidMarket: 15,
+    coreDowngradeRequests: 18,
+    core90DayRetentionPct: 91,
+    lite90DayRetentionPct: 42,
+  },
+  "commercial-margin-recovery": {
+    q1: { mrrUsd: 80000, cogsUsd: 14400 },
+    q2: {
+      mrrUsd: 110000,
+      freeTierProRetriesUsd: 19600,
+      simpleDocsMonthly: 250000,
+      simpleDocsPct: 72,
+      frontierCostPerDocUsd: 0.08,
+      flashCostPerDocUsd: 0.008,
+      partnerLossContractsMrrUsd: 8000,
+      partnerLossContractsCogsUsd: 10000,
+      corePaidCogsUsd: 1000,
+    },
+  },
 } as const;
 
 export type AttemptPair = readonly [success: number, total: number];
@@ -300,5 +355,164 @@ export function deriveRoadmapConstraintMetrics(
     reconciliationChurnShare,
     reconciliationLostMrrUsd,
     reconciliationLostArrUsd,
+  };
+}
+
+export function deriveAiEvalGateMetrics(
+  fixture = CASE_FIXTURES["ai-eval-launch-gate"]
+) {
+  const baselineCogsPerSeatUsd =
+    fixture.baseline.costPerTicketUsd * fixture.baseline.monthlyTicketsPerSeat;
+  const candidateCogsPerSeatUsd =
+    fixture.candidate.costPerTicketUsd * fixture.candidate.monthlyTicketsPerSeat;
+  const baselineGrossMarginRate = computeRate(
+    fixture.seatPriceUsd - baselineCogsPerSeatUsd,
+    fixture.seatPriceUsd
+  );
+  const candidateGrossMarginRate = computeRate(
+    fixture.seatPriceUsd - candidateCogsPerSeatUsd,
+    fixture.seatPriceUsd
+  );
+  const hybridCostPerTicketUsd =
+    fixture.hybridSimpleShare * fixture.baseline.costPerTicketUsd +
+    (1 - fixture.hybridSimpleShare) * fixture.candidate.costPerTicketUsd;
+  const hybridCogsPerSeatUsd =
+    hybridCostPerTicketUsd * fixture.candidate.monthlyTicketsPerSeat;
+  const hybridGrossMarginRate = computeRate(
+    fixture.seatPriceUsd - hybridCogsPerSeatUsd,
+    fixture.seatPriceUsd
+  );
+
+  return {
+    ...fixture,
+    baselineCogsPerSeatUsd,
+    candidateCogsPerSeatUsd,
+    baselineGrossMarginRate,
+    candidateGrossMarginRate,
+    hybridCostPerTicketUsd,
+    hybridCogsPerSeatUsd,
+    hybridGrossMarginRate,
+  };
+}
+
+export function deriveAiPricingMetrics(
+  fixture = CASE_FIXTURES["ai-pricing-packaging"]
+) {
+  const flatTotalRevenueUsd = fixture.totalAccounts * fixture.flatPriceUsd;
+  const standardCogsPerAccountUsd = fixture.standardAvgRuns * fixture.costPerRunUsd;
+  const powerCogsPerAccountUsd = fixture.powerAvgRuns * fixture.costPerRunUsd;
+  const standardTotalCogsUsd = fixture.standardAccounts * standardCogsPerAccountUsd;
+  const powerTotalCogsUsd = fixture.powerAccounts * powerCogsPerAccountUsd;
+  const flatTotalCogsUsd = standardTotalCogsUsd + powerTotalCogsUsd;
+  const flatAggregateMarginRate = computeRate(
+    flatTotalRevenueUsd - flatTotalCogsUsd,
+    flatTotalRevenueUsd
+  );
+  const powerAccountMarginRate = computeRate(
+    fixture.flatPriceUsd - powerCogsPerAccountUsd,
+    fixture.flatPriceUsd
+  );
+  const powerExtraRuns = Math.max(0, fixture.powerAvgRuns - fixture.includedRuns);
+  const powerHybridRevenuePerAccountUsd =
+    fixture.flatPriceUsd + powerExtraRuns * fixture.overagePerRunUsd;
+  const powerCachedCogsPerAccountUsd =
+    fixture.powerAvgRuns * fixture.cachedCostPerRunUsd;
+  const powerHybridCachedMarginRate = computeRate(
+    powerHybridRevenuePerAccountUsd - powerCachedCogsPerAccountUsd,
+    powerHybridRevenuePerAccountUsd
+  );
+
+  return {
+    ...fixture,
+    flatTotalRevenueUsd,
+    standardCogsPerAccountUsd,
+    powerCogsPerAccountUsd,
+    standardTotalCogsUsd,
+    powerTotalCogsUsd,
+    flatTotalCogsUsd,
+    flatAggregateMarginRate,
+    powerAccountMarginRate,
+    powerExtraRuns,
+    powerHybridRevenuePerAccountUsd,
+    powerCachedCogsPerAccountUsd,
+    powerHybridCachedMarginRate,
+  };
+}
+
+export function deriveStrategyCannibalizationMetrics(
+  fixture = CASE_FIXTURES["strategy-wedge-cannibalization"]
+) {
+  const coreMrrUsd = fixture.coreAccounts * fixture.corePriceUsd;
+  const liteMrrUsd = fixture.liteSignups * fixture.litePriceUsd;
+  const cannibalizedShareOfLite = computeRate(
+    fixture.liteCannibalizedMidMarket,
+    fixture.liteSignups
+  );
+  const perDowngradeMonthlyLossUsd = fixture.corePriceUsd - fixture.litePriceUsd;
+  const downgradeRevenueAtRiskUsd =
+    fixture.coreDowngradeRequests * perDowngradeMonthlyLossUsd;
+  const netMrrImpactIfUnfencedUsd = liteMrrUsd - downgradeRevenueAtRiskUsd;
+
+  return {
+    ...fixture,
+    coreMrrUsd,
+    liteMrrUsd,
+    cannibalizedShareOfLite,
+    perDowngradeMonthlyLossUsd,
+    downgradeRevenueAtRiskUsd,
+    netMrrImpactIfUnfencedUsd,
+  };
+}
+
+export function deriveCommercialMarginMetrics(
+  fixture = CASE_FIXTURES["commercial-margin-recovery"]
+) {
+  const q1GrossMarginRate = computeRate(
+    fixture.q1.mrrUsd - fixture.q1.cogsUsd,
+    fixture.q1.mrrUsd
+  );
+  const q2SimpleDocsCogsUsd =
+    fixture.q2.simpleDocsMonthly * fixture.q2.frontierCostPerDocUsd;
+  const q2SimpleDocsFlashCogsUsd =
+    fixture.q2.simpleDocsMonthly * fixture.q2.flashCostPerDocUsd;
+  const routingMonthlySavingsUsd =
+    q2SimpleDocsCogsUsd - q2SimpleDocsFlashCogsUsd;
+  const q2TotalCogsUsd =
+    fixture.q2.freeTierProRetriesUsd +
+    q2SimpleDocsCogsUsd +
+    fixture.q2.partnerLossContractsCogsUsd +
+    fixture.q2.corePaidCogsUsd;
+  const q2GrossMarginRate = computeRate(
+    fixture.q2.mrrUsd - q2TotalCogsUsd,
+    fixture.q2.mrrUsd
+  );
+  const incrementalMrrUsd = fixture.q2.mrrUsd - fixture.q1.mrrUsd;
+  const incrementalCogsUsd = q2TotalCogsUsd - fixture.q1.cogsUsd;
+  const partnerNetLossUsd =
+    fixture.q2.partnerLossContractsCogsUsd -
+    fixture.q2.partnerLossContractsMrrUsd;
+  const recoveredMrrUsd =
+    fixture.q2.mrrUsd - fixture.q2.partnerLossContractsMrrUsd;
+  const recoveredCogsUsd =
+    q2SimpleDocsFlashCogsUsd + fixture.q2.corePaidCogsUsd;
+  const recoveredGrossMarginRate = computeRate(
+    recoveredMrrUsd - recoveredCogsUsd,
+    recoveredMrrUsd
+  );
+
+  return {
+    ...fixture,
+    q1GrossMarginRate,
+    q2SimpleDocsCogsUsd,
+    q2SimpleDocsFlashCogsUsd,
+    routingMonthlySavingsUsd,
+    q2TotalCogsUsd,
+    q2GrossMarginRate,
+    incrementalMrrUsd,
+    incrementalCogsUsd,
+    partnerNetLossUsd,
+    recoveredMrrUsd,
+    recoveredCogsUsd,
+    recoveredGrossMarginRate,
   };
 }

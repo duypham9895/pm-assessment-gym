@@ -4,11 +4,15 @@ import {
   CASE_FIXTURES,
   computePercentagePointsDelta,
   computeRate,
+  deriveAiEvalGateMetrics,
+  deriveAiPricingMetrics,
   deriveCheckoutMetrics,
+  deriveCommercialMarginMetrics,
   deriveDiscoverySignalMetrics,
   deriveDuplicateChargeMetrics,
   deriveRetryMetrics,
   deriveRoadmapConstraintMetrics,
+  deriveStrategyCannibalizationMetrics,
   formatPercent,
   formatPercentagePoints,
 } from "./math";
@@ -100,6 +104,45 @@ describe("case interview catalog & reference math (T05)", () => {
     expect(metrics.reconciliationChurnShare).toBeCloseTo(0.625, 6);
     expect(metrics.reconciliationLostMrrUsd).toBe(7500);
     expect(metrics.reconciliationLostArrUsd).toBe(90000);
+  });
+
+  it("derives AI eval unit economics, pricing margin collapse, strategy cannibalization, and commercial P&L recovery", () => {
+    const aiEval = deriveAiEvalGateMetrics(CASE_FIXTURES["ai-eval-launch-gate"]);
+    expect(aiEval.baselineCogsPerSeatUsd).toBeCloseTo(6, 6);
+    expect(aiEval.candidateCogsPerSeatUsd).toBeCloseTo(26, 6);
+    expect(aiEval.candidateGrossMarginRate).toBeCloseTo(3 / 29, 6);
+    expect(aiEval.hybridCogsPerSeatUsd).toBeCloseTo(12, 6);
+    expect(aiEval.hybridGrossMarginRate).toBeCloseTo(17 / 29, 6);
+
+    const pricing = deriveAiPricingMetrics(CASE_FIXTURES["ai-pricing-packaging"]);
+    expect(pricing.flatTotalRevenueUsd).toBe(49000);
+    expect(pricing.flatTotalCogsUsd).toBe(15440);
+    expect(pricing.powerCogsPerAccountUsd).toBe(104);
+    expect(pricing.powerAccountMarginRate).toBeCloseTo(-55 / 49, 6);
+    expect(pricing.powerHybridRevenuePerAccountUsd).toBe(154);
+    expect(pricing.powerCachedCogsPerAccountUsd).toBe(39);
+    expect(pricing.powerHybridCachedMarginRate).toBeCloseTo(115 / 154, 6);
+
+    const strategy = deriveStrategyCannibalizationMetrics(
+      CASE_FIXTURES["strategy-wedge-cannibalization"]
+    );
+    expect(strategy.coreMrrUsd).toBe(48000);
+    expect(strategy.liteMrrUsd).toBe(2940);
+    expect(strategy.cannibalizedShareOfLite).toBeCloseTo(0.25, 6);
+    expect(strategy.downgradeRevenueAtRiskUsd).toBe(6318);
+    expect(strategy.netMrrImpactIfUnfencedUsd).toBe(-3378);
+
+    const commercial = deriveCommercialMarginMetrics(
+      CASE_FIXTURES["commercial-margin-recovery"]
+    );
+    expect(commercial.q1GrossMarginRate).toBeCloseTo(0.82, 6);
+    expect(commercial.q2TotalCogsUsd).toBe(50600);
+    expect(commercial.q2GrossMarginRate).toBeCloseTo(0.54, 6);
+    expect(commercial.incrementalMrrUsd).toBe(30000);
+    expect(commercial.incrementalCogsUsd).toBe(36200);
+    expect(commercial.routingMonthlySavingsUsd).toBe(18000);
+    expect(commercial.partnerNetLossUsd).toBe(2000);
+    expect(commercial.recoveredGrossMarginRate).toBeCloseTo(99000 / 102000, 6);
   });
 
   it("guards zero and non-finite denominators safely", () => {
