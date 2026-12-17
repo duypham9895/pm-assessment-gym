@@ -7,6 +7,7 @@ import { CaseLibraryView } from "./cases/CaseLibraryView";
 import { CaseWorkspaceView } from "./cases/CaseWorkspaceView";
 import { useCaseInterview } from "./cases/useCaseInterview";
 import { type CaseId, type CaseRun } from "./cases/types";
+import { DiscoveryPulsePanel } from "./DiscoveryPulsePanel";
 import { getCaseCopy, getLocalizedCaseSpec } from "./i18n/cases.vi";
 import { formatLocaleDuration, formatLocaleShortDate } from "./i18n/format";
 import { getFrameworksMarkdown } from "./i18n/frameworks.vi";
@@ -82,6 +83,7 @@ import {
   saveKeyboardTipDismissed,
   saveShortcutModeEnabled,
 } from "./storage";
+import { trackTelemetry } from "./telemetry";
 import type {
   Attempt,
   ChoiceId,
@@ -633,6 +635,17 @@ export default function App() {
       setUnansweredWarning(null);
       setRemainingSeconds(timeLimitSeconds);
       setView("test");
+      trackTelemetry({
+        eventName: "session_start",
+        surface: "mcq",
+        locale,
+        properties: {
+          mode: nextMode,
+          feedbackMode: nextFeedbackMode,
+          topic: nextMode === "topic_drill" ? nextTopic : undefined,
+          questionCount: nextQuestions.length,
+        },
+      });
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
     [attempts, locale, navigateToAssessment, selectedFeedbackMode, selectedMode, selectedTopic]
@@ -677,6 +690,26 @@ export default function App() {
       setAttempts(storedAttempts);
       setLatestAttempt(attempt);
       setRemainingSeconds(0);
+      const answeredCount = Object.keys(attempt.answers).length;
+      const confidentWrongCount = selectedQuestions.filter((question) => {
+        const answer = attempt.answers[question.id];
+        return answer && answer.choiceId !== question.correctChoiceId && answer.confidence === 3;
+      }).length;
+      trackTelemetry({
+        eventName: "session_complete",
+        surface: "results",
+        locale,
+        properties: {
+          mode: attempt.mode,
+          feedbackMode: attempt.feedbackMode,
+          topic: attempt.topicFilter,
+          questionCount: attempt.score.totalCount,
+          answeredCount,
+          correctPercent: attempt.score.percent,
+          confidentWrongCount,
+          durationSeconds: attempt.durationSeconds,
+        },
+      });
       navigateToRoute({ kind: "results", attemptId: attempt.id }, { skipScroll: true });
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
@@ -1092,9 +1125,15 @@ export default function App() {
           wrongReviews={resultData.wrongReviews}
           themeToggle={headerControls}
           onFullMock={() => startSession({ mode: "full_mock", feedbackMode: "exam" })}
-          onDrillWeakest={(topic) =>
-            startSession({ mode: "topic_drill", feedbackMode: "practice", topic })
-          }
+          onDrillWeakest={(topic) => {
+            trackTelemetry({
+              eventName: "weakest_drill_click",
+              surface: "results",
+              locale,
+              properties: { topic },
+            });
+            startSession({ mode: "topic_drill", feedbackMode: "practice", topic });
+          }}
           onFrameworks={() => navigateToRoute({ kind: "frameworks" })}
           onHome={() => navigateToRoute({ kind: "home" })}
         />
@@ -2294,6 +2333,12 @@ function ResultsView({
         )}
       </section>
 
+      <DiscoveryPulsePanel
+        surface="results"
+        contextId={attempt.id}
+        modeOrCaseId={attempt.mode}
+      />
+
       <div className="result-actions">
         {weakestTopic ? (
           <button
@@ -2496,6 +2541,15 @@ function ShareReviewDialog({
       }
       await navigator.clipboard.writeText(markdownPreview);
       setCopyStatus(ui.copiedPacket);
+      trackTelemetry({
+        eventName: "share_packet_copy",
+        surface: "shared_review",
+        locale,
+        properties: {
+          mode: attempt.mode,
+          detailPreset,
+        },
+      });
     } catch {
       previewRef.current?.focus();
       previewRef.current?.select();

@@ -16,6 +16,30 @@ export const CASE_FIXTURES = {
     unresolved: 4,
     confirmedInNewPath: 5,
   },
+  "discovery-signal-trap": {
+    priorQuarter: { trials: 500, activated: 350, paid: 120 },
+    currentQuarter: { trials: 600, activated: 300, paid: 108 },
+    exitSurvey: {
+      churnedTrials: 492,
+      invitedUpmarket: 110,
+      respondents: 40,
+      missingIntegrationsCount: 22,
+    },
+  },
+  "roadmap-binding-constraint": {
+    availableWeeks: 8,
+    complianceFullWeeks: 4,
+    complianceMandateSliceWeeks: 2,
+    erpFullWeeks: 6,
+    erpWorkaroundWeeks: 1,
+    retentionFixWeeks: 4,
+    incidentBufferWeeks: 1,
+    penaltyPerMonthUsd: 45000,
+    enterpriseRenewalArrUsd: 120000,
+    churnedMidMarketAccounts: 24,
+    reconciliationChurnedAccounts: 15,
+    midMarketMrrUsd: 500,
+  },
 } as const;
 
 export type AttemptPair = readonly [success: number, total: number];
@@ -174,5 +198,107 @@ export function deriveDuplicateChargeMetrics(
     confirmedLowerBoundRate,
     newPathConfirmedRate,
     priorPathConfirmedRate,
+  };
+}
+
+export function deriveDiscoverySignalMetrics(
+  fixture = CASE_FIXTURES["discovery-signal-trap"]
+) {
+  const priorOverallPaidRate = computeRate(
+    fixture.priorQuarter.paid,
+    fixture.priorQuarter.trials
+  );
+  const currentOverallPaidRate = computeRate(
+    fixture.currentQuarter.paid,
+    fixture.currentQuarter.trials
+  );
+  const priorActivationRate = computeRate(
+    fixture.priorQuarter.activated,
+    fixture.priorQuarter.trials
+  );
+  const currentActivationRate = computeRate(
+    fixture.currentQuarter.activated,
+    fixture.currentQuarter.trials
+  );
+  const priorPaidGivenActivatedRate = computeRate(
+    fixture.priorQuarter.paid,
+    fixture.priorQuarter.activated
+  );
+  const currentPaidGivenActivatedRate = computeRate(
+    fixture.currentQuarter.paid,
+    fixture.currentQuarter.activated
+  );
+  const surveyMissingIntegrationsShare = computeRate(
+    fixture.exitSurvey.missingIntegrationsCount,
+    fixture.exitSurvey.respondents
+  );
+  const surveyResponseCoverageOfChurn = computeRate(
+    fixture.exitSurvey.respondents,
+    fixture.exitSurvey.churnedTrials
+  );
+  const missingIntegrationsShareOfAllChurn = computeRate(
+    fixture.exitSurvey.missingIntegrationsCount,
+    fixture.exitSurvey.churnedTrials
+  );
+
+  return {
+    priorQuarter: fixture.priorQuarter,
+    currentQuarter: fixture.currentQuarter,
+    exitSurvey: fixture.exitSurvey,
+    priorOverallPaidRate,
+    currentOverallPaidRate,
+    overallPaidDeltaPp: computePercentagePointsDelta(
+      priorOverallPaidRate,
+      currentOverallPaidRate
+    ),
+    priorActivationRate,
+    currentActivationRate,
+    activationDeltaPp: computePercentagePointsDelta(
+      priorActivationRate,
+      currentActivationRate
+    ),
+    priorPaidGivenActivatedRate,
+    currentPaidGivenActivatedRate,
+    paidGivenActivatedDeltaPp: computePercentagePointsDelta(
+      priorPaidGivenActivatedRate,
+      currentPaidGivenActivatedRate
+    ),
+    surveyMissingIntegrationsShare,
+    surveyResponseCoverageOfChurn,
+    missingIntegrationsShareOfAllChurn,
+  };
+}
+
+export function deriveRoadmapConstraintMetrics(
+  fixture = CASE_FIXTURES["roadmap-binding-constraint"]
+) {
+  const requestedTotalWeeks =
+    fixture.complianceFullWeeks +
+    fixture.erpFullWeeks +
+    fixture.retentionFixWeeks;
+  const capacityDeficitWeeks = requestedTotalWeeks - fixture.availableWeeks;
+  const scopedPlanTotalWeeks =
+    fixture.complianceMandateSliceWeeks +
+    fixture.retentionFixWeeks +
+    fixture.erpWorkaroundWeeks +
+    fixture.incidentBufferWeeks;
+  const remainingCapacityWeeks = fixture.availableWeeks - scopedPlanTotalWeeks;
+  const reconciliationChurnShare = computeRate(
+    fixture.reconciliationChurnedAccounts,
+    fixture.churnedMidMarketAccounts
+  );
+  const reconciliationLostMrrUsd =
+    fixture.reconciliationChurnedAccounts * fixture.midMarketMrrUsd;
+  const reconciliationLostArrUsd = reconciliationLostMrrUsd * 12;
+
+  return {
+    ...fixture,
+    requestedTotalWeeks,
+    capacityDeficitWeeks,
+    scopedPlanTotalWeeks,
+    remainingCapacityWeeks,
+    reconciliationChurnShare,
+    reconciliationLostMrrUsd,
+    reconciliationLostArrUsd,
   };
 }

@@ -227,4 +227,78 @@ describe("Case Interview end-to-end flows (T01-T09)", () => {
     expect(window.location.search).toBe("");
     expect(window.sessionStorage.getItem(CASE_STORAGE_KEY)).toContain("Giữ sự cố mở");
   });
+
+  it("supports new Senior PM cases and post-run DiscoveryPulsePanel in EN and VI", async () => {
+    const user = userEvent.setup();
+    const libView = renderAt("/case-interview");
+
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Should we build Jira sync to fix trial conversion?" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Which Q1 roadmap bets survive an 8-week ceiling?" })
+    ).toBeInTheDocument();
+    libView.unmount();
+
+    const { unmount } = renderAt("/case-interview/roadmap-binding-constraint");
+    expect(document.body.textContent).not.toContain("$7,500/month");
+
+    await user.click(screen.getByRole("button", { name: "Start case" }));
+    await user.click(
+      screen.getByRole("button", {
+        name: /How much mid-market churn ties directly to invoice reconciliation\?/i,
+      })
+    );
+    expect(document.body.textContent).toContain("$7,500/month");
+
+    await user.click(
+      screen.getByLabelText("Slice mandate (2w) + ERP export (1w) + reconciliation (4w) + 1w buffer")
+    );
+    await user.type(
+      screen.getByLabelText("Your recommendation"),
+      "Prioritize 2w cryptogram mandate, 1w GL export, 4w reconciliation fix, and 1w buffer."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit recommendation" }));
+    await user.type(
+      screen.getByLabelText("Revised recommendation"),
+      "Hold full two-way ERP sync to Q2 unless signed conditional enterprise deals expand."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit revision" }));
+    await user.click(screen.getByRole("button", { name: "Skip this question" }));
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Calibration feedback & upcoming tools" })
+    ).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Target role"), "senior_pm");
+    await user.selectOptions(
+      screen.getByLabelText("Hardest interview gap right now"),
+      "roadmap_prioritization"
+    );
+    await user.type(
+      screen.getByLabelText("Optional note (no personal or company data)"),
+      "Loved the capacity constraint math."
+    );
+    await user.click(screen.getByRole("button", { name: "Send feedback" }));
+    expect(
+      screen.getByText("Saved. Thank you for shaping the next case pack.")
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Preview Sprint Pass ($19 / 14 days)" })
+    );
+    expect(
+      screen.getByText(/Early-access interest recorded/i)
+    ).toBeInTheDocument();
+
+    // Switch to Vietnamese live and verify localized state persistence
+    await user.click(screen.getByRole("button", { name: "Tiếng Việt" }));
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Góp ý lộ trình luyện tập & công cụ sắp mở" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Đã ghi nhận. Cảm ơn bạn đã góp ý cho bộ case tiếp theo.")
+    ).toBeInTheDocument();
+    unmount();
+  });
 });

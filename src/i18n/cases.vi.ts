@@ -1,8 +1,10 @@
 import { CASE_BY_ID, CASE_SPECS } from "../cases/catalog";
 import {
   deriveCheckoutMetrics,
+  deriveDiscoverySignalMetrics,
   deriveDuplicateChargeMetrics,
   deriveRetryMetrics,
+  deriveRoadmapConstraintMetrics,
 } from "../cases/math";
 import { CASE_COPY } from "../cases/messages";
 import type { ReducerErrorCode } from "../cases/reducer";
@@ -25,6 +27,8 @@ import type { Locale } from "./types";
 const checkoutMetrics = deriveCheckoutMetrics();
 const retryMetrics = deriveRetryMetrics();
 const duplicateMetrics = deriveDuplicateChargeMetrics();
+const discoveryMetrics = deriveDiscoverySignalMetrics();
+const roadmapMetrics = deriveRoadmapConstraintMetrics();
 
 export const CASE_COPY_VI = {
   librarySummary:
@@ -165,7 +169,7 @@ export const CASE_UI = {
     storageNoticeHeading: "Storage notice",
     recoveryNoticeHeading: "Recovery notice",
     storageScopeAria: "Storage scope",
-    paymentsCasesHeading: "Payments cases",
+    paymentsCasesHeading: "Guided PM cases",
     guidedPracticeBadge: "Guided practice sequence",
     notStartedStatus: "Not started in this tab",
     inProgressPrefix: "In progress",
@@ -299,7 +303,7 @@ export const CASE_UI = {
     criteriaToRevisitLabel: "Criteria to revisit",
     recommendedNextPrefix: "Recommended next case",
     recommendTargetSkill: (skillLabel: string) => `Targets ${skillLabel} from your self-review.`,
-    recommendUntried: "Next untried case in the payments sequence.",
+    recommendUntried: "Next untried case in the guided sequence.",
     recommendCatalogCycle: "Next case in the catalog cycle.",
     blockedTryAgainTitle: "Open Case brief to discard or finish your active case first.",
     viewNextCase: "View next case",
@@ -312,7 +316,7 @@ export const CASE_UI = {
     storageNoticeHeading: "Lưu ý lưu trữ",
     recoveryNoticeHeading: "Thông báo khôi phục",
     storageScopeAria: "Phạm vi lưu trữ dữ liệu",
-    paymentsCasesHeading: "Các bài Case Thanh toán",
+    paymentsCasesHeading: "Các bài Case Quyết định PM",
     guidedPracticeBadge: "Chuỗi luyện tập có hướng dẫn",
     notStartedStatus: "Chưa bắt đầu trong tab này",
     inProgressPrefix: "Đang làm dở",
@@ -446,7 +450,7 @@ export const CASE_UI = {
     recommendedNextPrefix: "Bài case gợi ý tiếp theo",
     recommendTargetSkill: (skillLabel: string) =>
       `Tập trung vào nhóm kỹ năng ${skillLabel} theo kết quả tự chấm vừa rồi.`,
-    recommendUntried: "Bài case tiếp theo bạn chưa làm trong chuỗi Thanh toán.",
+    recommendUntried: "Bài case tiếp theo bạn chưa làm trong chuỗi luyện tập.",
     recommendCatalogCycle: "Bài case kế tiếp trong danh sách luyện tập.",
     blockedTryAgainTitle: "Mở trang Tóm tắt đề bài để làm tiếp hoặc hủy bài case đang dở trước.",
     viewNextCase: "Mở bài tiếp theo",
@@ -765,12 +769,265 @@ export const CASE_SPECS_VI: readonly CaseSpec[] = [
     acceptableAlternatives:
       "Chỉ khoanh vùng lưu lượng tới một nhóm người dùng được chứng minh hoàn toàn không chịu ảnh hưởng nếu đủ bằng chứng cách ly. Không tự giả định nhóm an toàn đó đương nhiên tồn tại.",
   },
+  {
+    id: "discovery-signal-trap",
+    version: 1,
+    title: "Có nên xây đồng bộ Jira để cứu chuyển đổi bản dùng thử?",
+    difficulty: "medium",
+    skill: "khám phá khách hàng và lọc nhiễu tín hiệu",
+    briefSummary:
+      "Tỷ lệ chuyển đổi từ dùng thử sang trả phí giảm từ 24% xuống 18%. Khảo sát người rời bỏ cho thấy 55% chọn thiếu tích hợp, đồng thời đội Sales gửi 6 yêu cầu đồng bộ Jira từ khách doanh nghiệp. Hãy mổ xẻ phễu và sai lệch mẫu trước khi chốt roadmap cả quý.",
+    promptParagraphs: [
+      "Bạn phụ trách tăng trưởng và onboarding cho một công cụ quy trình B2B. Trong một quý, tỷ lệ chuyển đổi từ bản dùng thử sang trả phí giảm từ 24% xuống 18%. Khảo sát các tài khoản dừng dùng thử ghi nhận 55% người trả lời chọn 'Thiếu tích hợp', và đội Sales chuyển tiếp 6 ghi chú khách hàng doanh nghiệp đòi đồng bộ Jira hai chiều. Đội Engineering hỏi có nên dồn toàn bộ Q1 để xây đồng bộ Jira hay không.",
+    ],
+    startingTable: {
+      headers: [
+        "Chỉ số",
+        "Quý trước",
+        "Quý hiện tại",
+      ],
+      rows: [
+        [
+          "Chuyển đổi dùng thử sang trả phí",
+          `${formatLocalePair([discoveryMetrics.priorQuarter.paid, discoveryMetrics.priorQuarter.trials], "vi")} (${formatLocalePercent(discoveryMetrics.priorOverallPaidRate, "vi")})`,
+          `${formatLocalePair([discoveryMetrics.currentQuarter.paid, discoveryMetrics.currentQuarter.trials], "vi")} (${formatLocalePercent(discoveryMetrics.currentOverallPaidRate, "vi")})`,
+        ],
+        [
+          "Khảo sát rời bỏ: thiếu tích hợp",
+          "Chưa thu thập",
+          `${formatLocalePair([discoveryMetrics.exitSurvey.missingIntegrationsCount, discoveryMetrics.exitSurvey.respondents], "vi")} (${formatLocalePercent(discoveryMetrics.surveyMissingIntegrationsShare, "vi")})`,
+        ],
+        [
+          "Yêu cầu từ khách doanh nghiệp",
+          "2 yêu cầu",
+          "6 yêu cầu (đồng bộ Jira)",
+        ],
+      ],
+    },
+    tableNote:
+      "Đây là số liệu giả định. Bảng tóm tắt ban đầu chỉ hiển thị các con số tổng hợp cho tới khi bạn hỏi thêm dữ kiện từ Analytics, Support hoặc Sales.",
+    taskHeading: "Lượt của bạn · Gợi ý 5 phút",
+    taskQuestions: [
+      "Khoảng trống bằng chứng nào có thể khiến tín hiệu 55% từ khảo sát bị lệch?",
+      "Bạn sẽ hỏi đội Analytics và Support kiểm tra gì trước khi cắt quý làm tích hợp lớn?",
+      "Nêu khuyến nghị cho Engineering và Sales, kèm phép kiểm discovery nào sẽ làm bạn đổi quyết định.",
+    ],
+    facts: [
+      {
+        id: "funnel",
+        question: "Chuyển đổi bên trong phễu dùng thử rớt ở bước nào?",
+        response: `Tỷ lệ hoàn tất thiết lập workspace ngày đầu giảm từ ${discoveryMetrics.priorQuarter.activated} / ${discoveryMetrics.priorQuarter.trials} (${formatLocalePercent(discoveryMetrics.priorActivationRate, "vi")}) xuống ${discoveryMetrics.currentQuarter.activated} / ${discoveryMetrics.currentQuarter.trials} (${formatLocalePercent(discoveryMetrics.currentActivationRate, "vi")}). Trong nhóm đã hoàn tất thiết lập, tỷ lệ nâng cấp trả phí thực tế tăng nhẹ từ ${formatLocalePercent(discoveryMetrics.priorPaidGivenActivatedRate, "vi", 1)} lên ${formatLocalePercent(discoveryMetrics.currentPaidGivenActivatedRate, "vi", 1)}.`,
+      },
+      {
+        id: "survey_bias",
+        question: "Khảo sát gửi cho ai và có những lựa chọn nào?",
+        response: `Khảo sát chỉ gửi cho ${discoveryMetrics.exitSurvey.invitedUpmarket} admin doanh nghiệp đã từng kết nối xong SSO. Chỉ ${discoveryMetrics.exitSurvey.respondents} trên tổng số ${discoveryMetrics.exitSurvey.churnedTrials} lượt dùng thử rời bỏ (${formatLocalePercent(discoveryMetrics.surveyResponseCoverageOfChurn, "vi", 1)}) trả lời, và danh sách câu hỏi không có lựa chọn 'Bị chặn ở bước nhập CSV hoặc phân quyền ban đầu'.`,
+      },
+      {
+        id: "segment_mix",
+        question: "Cơ cấu nguồn dùng thử hoặc bước onboarding có thay đổi gì không?",
+        response:
+          "Số tài khoản SMB tự đăng ký tăng sau chiến dịch mới, đồng thời vào tuần thứ 2 của quý, đội Engineering phát hành lớp kiểm tra quyền CSV và SSO nghiêm ngặt hơn ở bước 2 mà chưa gắn cảnh báo rớt từng bước.",
+      },
+      {
+        id: "enterprise_deals",
+        question: "Cả 6 hợp đồng doanh nghiệp đó có đúng là chỉ kẹt ở đồng bộ Jira không?",
+        response:
+          "4 trong 6 khách hàng hoàn tất rà soát bảo mật ngay sau khi xin xuất webhook; 2 khách còn lại chưa từng mở nhóm thử nghiệm thật. Chưa khách nào chạy qua bước kiểm tra thiết lập mới.",
+      },
+    ],
+    hint: "Tách bước kích hoạt thiết lập ban đầu khỏi bước chuyển đổi sau kích hoạt, rồi xem ai đã vắng mặt trong 40 phiếu khảo sát.",
+    stances: [
+      {
+        id: "build_jira",
+        label: "Chốt Q1 làm đồng bộ Jira hai chiều",
+        defaultChallengeId: "build_jira",
+      },
+      {
+        id: "fix_activation",
+        label: "Hoãn cam kết Jira, xử lý điểm rớt thiết lập trước",
+        defaultChallengeId: "fix_activation",
+        whenAllFactsRevealed: {
+          factIds: ["funnel", "survey_bias", "enterprise_deals"],
+          challengeId: "fix_activation_verified",
+        },
+      },
+      {
+        id: "run_discovery",
+        label: "Chạy discovery không lệch mẫu trước khi khóa roadmap",
+        defaultChallengeId: "run_discovery",
+      },
+    ],
+    challenges: {
+      build_jira:
+        "Kể cả khi đồng bộ Jira ra mắt đúng hạn, 300 tài khoản rớt ngay bước thiết lập ngày đầu vốn chưa bao giờ chạm tới trang cài đặt tích hợp sẽ ra sao?",
+      fix_activation:
+        "Đội Sales khẳng định trì hoãn Jira sẽ mất 6 hợp đồng lớn. Bạn kiểm chứng mức sẵn sàng mua thật của nhóm doanh nghiệp bằng cách nào mà không bỏ đói phần sửa onboarding?",
+      fix_activation_verified:
+        "Bạn đã tách rõ lỗi thiết lập khỏi sai lệch khảo sát. Làm sao gỡ tắc onboarding nhanh đồng thời kiểm tra xem khách doanh nghiệp có thực sự trả tiền cho đồng bộ Jira hay không?",
+      run_discovery:
+        "Đội Engineering đang trống 3 ngày trước buổi chốt sprint. Bạn sẽ cắt lớp dữ liệu hành vi nào và phỏng vấn 5 khách hàng theo kịch bản gì trước giờ khóa kế hoạch?",
+    },
+    transferQuestion:
+      "Một đội thanh toán B2B thấy khảo sát NPS đồng loạt đòi giao diện tối, trong khi ticket hỗ trợ dồn ứ ở lỗi hết thời gian chờ khi xuất đối soát. Làm sao tránh để khảo sát lệch mẫu lái sai roadmap?",
+    transferAnchor:
+      "Kiểm tra tỷ lệ phản hồi và khung chọn mẫu trước, đối chiếu tần suất lỗi hành vi của nhóm không trả lời khảo sát, và kiểm chứng mức sẵn sàng trả tiền hoặc điểm tắc quy trình trước khi làm tính năng trang trí.",
+    rubric: {
+      measurement:
+        "Nhóm đã kích hoạt giữ ổn định (34,3% lên 36%), bước thiết lập rớt mạnh (70% xuống 50%), và mẫu số khảo sát 40/492",
+      inference:
+        "Sai lệch khung chọn mẫu và yêu cầu tính năng chưa phải cơ chế gây rớt chuyển đổi",
+      decision:
+        "Tạm dừng cam kết Jira cả quý, sửa kèm đo bước thiết lập và kiểm chứng hợp đồng qua webhook nhẹ",
+    },
+    unsupportedLeap:
+      "Coi 22 phiếu trong khảo sát 40 người thuộc nhóm doanh nghiệp (chỉ chiếm 4,5% trên tổng 492 lượt rời bỏ) hoặc 6 ghi chú từ Sales là bằng chứng đồng bộ Jira gây tụt 6 điểm phần trăm chuyển đổi.",
+    reasoningSteps: [
+      `Tỷ lệ chuyển đổi chung giảm từ ${formatLocalePercent(discoveryMetrics.priorOverallPaidRate, "vi")} xuống ${formatLocalePercent(discoveryMetrics.currentOverallPaidRate, "vi")} (${formatLocalePercentagePoints(discoveryMetrics.overallPaidDeltaPp, "vi")}).`,
+      `Tách phễu cho thấy tỷ lệ hoàn tất thiết lập giảm từ ${formatLocalePercent(discoveryMetrics.priorActivationRate, "vi")} xuống ${formatLocalePercent(discoveryMetrics.currentActivationRate, "vi")} (${formatLocalePercentagePoints(discoveryMetrics.activationDeltaPp, "vi")}), trong khi nhóm đã kích hoạt vẫn trả phí ổn định ở mức ${formatLocalePercent(discoveryMetrics.currentPaidGivenActivatedRate, "vi", 1)} so với ${formatLocalePercent(discoveryMetrics.priorPaidGivenActivatedRate, "vi", 1)}.`,
+      `Con số 55% 'Thiếu tích hợp' chỉ phủ ${discoveryMetrics.exitSurvey.missingIntegrationsCount} trên ${discoveryMetrics.exitSurvey.churnedTrials} lượt rời bỏ (${formatLocalePercent(discoveryMetrics.missingIntegrationsShareOfAllChurn, "vi", 1)}) vì khảo sát chỉ hỏi admin đã qua SSO và bỏ sót lựa chọn lỗi thiết lập.`,
+      "Sửa cổng kiểm tra quyền ở bước 2 giải quyết đúng nút thắt nhân quả; yêu cầu đồng bộ Jira cần qua bước kiểm chứng thương mại (như xuất webhook hoặc cam kết pilot có ràng buộc) trước khi chiếm toàn bộ năng lực quý.",
+    ],
+    defensibleAnswer:
+      "Chưa chốt toàn bộ Q1 cho đồng bộ Jira hai chiều. Dữ liệu phễu cho thấy nhóm hoàn tất thiết lập vẫn chuyển đổi trả phí tới 36%, trong khi bước thiết lập ngày đầu rớt 20 điểm phần trăm từ 70% xuống 50%. Tín hiệu 55% ở khảo sát chỉ đại diện cho 22 phản hồi thuộc nhóm doanh nghiệp trên 492 lượt rời bỏ và thiếu phương án báo lỗi cài đặt. Tôi sẽ ưu tiên kiểm tra và gỡ tắc cổng quyền bước 2, gắn đo lường drop-off từng bước, phỏng vấn nhóm không kích hoạt, đồng thời kiểm chứng 6 cơ hội doanh nghiệp bằng xuất webhook nhẹ kèm tiêu chí pilot rõ ràng trước khi mở dự án Jira.",
+    acceptableAlternatives:
+      "Chạy chẩn đoán 48 giờ kết hợp phỏng vấn 8 người dùng không trả lời khảo sát trước khi chốt sprint cũng hợp lý nếu Engineering gắn đo lường onboarding ngay lập tức.",
+  },
+  {
+    id: "roadmap-binding-constraint",
+    version: 1,
+    title: "Hạng mục Q1 nào trụ lại dưới trần 8 tuần kỹ sư?",
+    difficulty: "hard",
+    skill: "ưu tiên roadmap dưới ràng buộc cứng",
+    briefSummary:
+      "Nhóm chỉ có 8 tuần kỹ sư trong Q1 nhưng phải đối mặt 14 tuần yêu cầu gấp: quy định mạng thẻ phạt 45.000 USD mỗi tháng, hợp đồng gia hạn 120.000 USD ARR đòi ERP và lỗi đối soát gây rời bỏ nhóm mid-market. Hãy cắt lớp phạm vi và xếp thứ tự.",
+    promptParagraphs: [
+      "Bạn dẫn dắt Product cho nền tảng thu hộ B2B bước vào Q1 với tổng năng lực đúng 8 tuần kỹ sư. Ba đầu việc khẩn cấp cộng lại tới 14 tuần: (1) quy định mã hóa cryptogram của tổ chức thẻ có hiệu lực từ Tuần 6 với mức phạt 45.000 USD/tháng nếu trễ hạn, (2) gói đồng bộ ERP hai chiều mất 6 tuần cho hợp đồng gia hạn 120.000 USD ARR chốt ở Tuần 8, và (3) sửa bộ phân tích đối soát hóa đơn mất 4 tuần ảnh hưởng tới 400 khách hàng mid-market.",
+    ],
+    startingTable: {
+      headers: [
+        "Hạng mục ứng viên",
+        "Công sức yêu cầu",
+        "Mức độ ràng buộc & thời hạn",
+      ],
+      rows: [
+        [
+          "1. Quy định cryptogram mạng thẻ",
+          `${roadmapMetrics.complianceFullWeeks} tuần kỹ sư`,
+          "Phạt 45.000 USD/tháng từ Tuần 6",
+        ],
+        [
+          "2. Đồng bộ ERP hai chiều cho doanh nghiệp",
+          `${roadmapMetrics.erpFullWeeks} tuần kỹ sư`,
+          "Gia hạn 120.000 USD ARR chốt Tuần 8",
+        ],
+        [
+          "3. Sửa lỗi đối soát hóa đơn mid-market",
+          `${roadmapMetrics.retentionFixWeeks} tuần kỹ sư`,
+          "Ảnh hưởng 400 tài khoản; chưa có hạn cứng",
+        ],
+        [
+          "Năng lực thực tế của Q1",
+          `${roadmapMetrics.availableWeeks} tuần kỹ sư`,
+          `Thiếu hụt ${roadmapMetrics.capacityDeficitWeeks} tuần kỹ sư`,
+        ],
+      ],
+    },
+    tableNote:
+      "Toàn bộ con số là dữ liệu lập kế hoạch Q1 giả định. Hãy hỏi về tách phạm vi tối thiểu, phương án thay thế tạm thời, quy kết nguyên nhân rời bỏ và dự phòng sự cố trước khi chốt kế hoạch.",
+    taskHeading: "Lượt của bạn · Gợi ý 5 phút",
+    taskQuestions: [
+      "Bạn xử lý mức thiếu hụt 6 tuần kỹ sư thế nào mà vẫn qua được các mốc pháp lý và gia hạn cứng?",
+      "Dữ kiện nào về chi phí trì hoãn và doanh thu bào mòn lũy tiến làm thay đổi thứ tự giữa ERP và đối soát?",
+      "Đưa ra kế hoạch Now / Next / Not-Now cho Q1, nêu rõ phần cắt bỏ và điều kiện mở lại.",
+    ],
+    facts: [
+      {
+        id: "compliance_scope",
+        question: "Có bắt buộc làm đủ cả 4 tuần của quy định mạng thẻ trước Tuần 6 không?",
+        response: `Chỉ phần gắn trường cryptogram trên cổng thanh toán mất ${roadmapMetrics.complianceMandateSliceWeeks} tuần là bắt buộc về mặt pháp lý trước Tuần 6 để tránh mức phạt 45.000 USD/tháng; 2 tuần còn lại là giao diện báo cáo quản trị nội bộ.`,
+      },
+      {
+        id: "erp_workaround",
+        question: "Khách hàng gia hạn 120.000 USD thực chất cần gì ở mốc Tuần 8?",
+        response: `Bộ phận thu mua yêu cầu xuất sổ cái đối soát tự động hàng tuần trước Tuần 8 để ký gia hạn. Đội Engineering xác nhận lập lịch xuất CSV sổ cái kèm webhook chỉ tốn ${roadmapMetrics.erpWorkaroundWeeks} tuần kỹ sư và đáp ứng đủ checklist hợp đồng; đồng bộ hai chiều toàn phần là mong muốn cho Q2.`,
+      },
+      {
+        id: "churn_attribution",
+        question: "Tỷ lệ rời bỏ ở nhóm mid-market xuất phát trực tiếp từ lỗi đối soát lớn mức nào?",
+        response: `Quý vừa qua, ${roadmapMetrics.reconciliationChurnedAccounts} trong ${roadmapMetrics.churnedMidMarketAccounts} tài khoản mid-market rời đi (${formatLocalePercent(roadmapMetrics.reconciliationChurnShare, "vi", 1)}) nêu đích danh lỗi lệch đối soát, mỗi tài khoản 500 USD MRR (mất 7.500 USD MRR mỗi tháng, tương đương 90.000 USD doanh thu năm tiếp tục chảy máu lũy tiến nếu chậm sửa).`,
+      },
+      {
+        id: "buffer_risk",
+        question: "Ước lượng công sức đáng tin cỡ nào nếu không chừa quỹ xử lý sự cố?",
+        response: `Trong 4 quý gần nhất, các sự cố sản xuất đột xuất trung bình ngốn hết ${roadmapMetrics.incidentBufferWeeks} tuần kỹ sư mỗi quý của nhóm này.`,
+      },
+    ],
+    hint: "Tách phần bắt buộc về pháp lý/hợp đồng khỏi phần đánh bóng, rồi so dòng tiền bị bào mòn lũy tiến mỗi tháng với giải pháp thay thế gọn nhẹ.",
+    stances: [
+      {
+        id: "compliance_plus_sales",
+        label: "Làm trọn quy định (4 tuần) + khởi động đồng bộ ERP (4 tuần)",
+        defaultChallengeId: "compliance_plus_sales",
+      },
+      {
+        id: "compliance_plus_retention",
+        label: "Làm trọn quy định (4 tuần) + sửa đối soát (4 tuần)",
+        defaultChallengeId: "compliance_plus_retention",
+      },
+      {
+        id: "descope_and_sequence",
+        label: "Cắt quy định (2 tuần) + xuất ERP (1 tuần) + đối soát (4 tuần) + đệm 1 tuần",
+        defaultChallengeId: "descope_and_sequence",
+        whenAllFactsRevealed: {
+          factIds: ["compliance_scope", "erp_workaround", "churn_attribution"],
+          challengeId: "descope_verified",
+        },
+      },
+    ],
+    challenges: {
+      compliance_plus_sales:
+        "Làm dở 4/6 tuần gói ERP đồng nghĩa khách hàng doanh nghiệp vẫn không dùng được ở Tuần 8 trong khi mid-market tiếp tục mất 7.500 USD MRR mỗi tháng. Làm sao tránh hỏng cả hai đầu?",
+      compliance_plus_retention:
+        "Nếu bỏ hẳn gia hạn Tuần 8 và không chừa tuần dự phòng sự cố, một lỗi production nhỏ sẽ đẩy phần sửa đối soát văng khỏi Q1 ra sao?",
+      descope_and_sequence:
+        "Sales doanh nghiệp vẫn ép làm đồng bộ ERP hai chiều ngay trong Q1. Bạn đặt ranh giới thương mại và điều kiện mở lại thế nào để phạm vi không phình quá 8 tuần?",
+      descope_verified:
+        "Kế hoạch cắt lớp vừa khít 8 tuần (2 + 1 + 4 + 1 = 8 tuần). Nếu phần cryptogram 2 tuần bị trượt 5 ngày ở Tuần 4, hạng mục nào phải nhường chỗ trước và vì sao?",
+    },
+    transferQuestion:
+      "Giữa quý, một khách hàng tiềm năng đòi tính năng phân quyền SAML riêng (mất 5 tuần) để chốt hợp đồng 90.000 USD trong khi tỷ lệ kích hoạt vừa tụt 15 điểm phần trăm sau bản cập nhật tính phí. Nguyên tắc nào chặn tình trạng chạy theo việc phát sinh?",
+    transferAnchor:
+      "Gọi tên đúng một ràng buộc nghẽn cổ chai, kiểm tra xem giải pháp tối thiểu có qua cổng hợp đồng hay không, và xếp thứ tự theo tổn thất lũy tiến kèm danh sách Not-Now có điều kiện mở lại.",
+    rubric: {
+      measurement:
+        "Năng lực 8 tuần so với 14 tuần yêu cầu, lát cắt 2 tuần so với 4 tuần, xuất CSV 1 tuần so với 6 tuần và tổn thất 62,5% rời bỏ (7.500 USD MRR/tháng)",
+      inference:
+        "Yêu cầu pháp lý và hợp đồng có thể tách lớp; rời bỏ lũy tiến khác chi phí một lần",
+      decision:
+        "Xếp thứ tự cryptogram Tuần 6 (2 tuần) + xuất GL CSV Tuần 8 (1 tuần) + sửa đối soát (4 tuần) + 1 tuần dự phòng, đẩy báo cáo nội bộ và ERP toàn phần sang Q2",
+    },
+    unsupportedLeap:
+      "Chấp nhận con số 4 tuần và 6 tuần như một khối không thể chia nhỏ hoặc xếp gia hạn 120.000 USD ARR cao hơn dòng mất 90.000+ USD/năm lũy tiến mà không kiểm chứng phương án 1 tuần.",
+    reasoningSteps: [
+      `Tổng yêu cầu là ${roadmapMetrics.requestedTotalWeeks} tuần kỹ sư trên trần ${roadmapMetrics.availableWeeks} tuần (thiếu hụt ${roadmapMetrics.capacityDeficitWeeks} tuần), nên không thể làm trọn cả ba.`,
+      `Tách nhỏ ràng buộc giúp xếp lịch chính xác: phần bắt buộc của cryptogram trước Tuần 6 chỉ tốn ${roadmapMetrics.complianceMandateSliceWeeks} tuần (cắt 2 tuần báo cáo nội bộ), còn xuất CSV sổ cái kèm webhook (${roadmapMetrics.erpWorkaroundWeeks} tuần) đủ giữ hợp đồng gia hạn 120.000 USD ARR ở Tuần 8.`,
+      `Lỗi đối soát gây ra ${roadmapMetrics.reconciliationChurnedAccounts}/${roadmapMetrics.churnedMidMarketAccounts} ca rời bỏ mid-market (${formatLocalePercent(roadmapMetrics.reconciliationChurnShare, "vi", 1)}), làm mất 7.500 USD MRR/tháng (90.000 USD/năm) theo dạng bào mòn lũy tiến.`,
+      `Lịch 2 tuần cryptogram + 1 tuần xuất CSV + 4 tuần sửa đối soát + 1 tuần đệm sự cố dùng đúng ${roadmapMetrics.scopedPlanTotalWeeks} tuần, vượt qua mọi hạn cứng và chặn chảy máu doanh thu.`,
+    ],
+    defensibleAnswer:
+      "Không ôm nguyên khối 4 tuần và 6 tuần như yêu cầu ban đầu. Chốt Q1 gồm 4 phần khớp trần 8 tuần kỹ sư: (1) làm trước 2 tuần trường cryptogram bắt buộc để qua hạn Tuần 6 tránh phạt 45.000 USD/tháng (cắt 2 tuần báo cáo nội bộ vào Not-Now); (2) dành 1 tuần làm xuất CSV sổ cái kèm webhook để đạt điều kiện gia hạn 120.000 USD ở Tuần 8; (3) dồn 4 tuần sửa lỗi đối soát hóa đơn để chặn mức mất 7.500 USD MRR mỗi tháng (62,5% nguyên nhân rời bỏ mid-market); và (4) giữ 1 tuần đệm sự cố. Đẩy đồng bộ ERP hai chiều sang Q2 và chỉ mở lại sớm nếu có thêm tối thiểu hai hợp đồng doanh nghiệp ký cam kết.",
+    acceptableAlternatives:
+      "Hoàn tất 2 tuần pháp lý và 4 tuần đối soát trước trong khi chốt văn bản nghiệm thu giải pháp xuất CSV 1 tuần với khách doanh nghiệp ngay Tuần 1 cũng chấp nhận được nếu rủi ro kỹ thuật cao.",
+  },
 ];
 
 export const CASE_BY_ID_VI: Readonly<Record<CaseId, CaseSpec>> = {
   "checkout-mix": CASE_SPECS_VI[0],
   "payment-retry": CASE_SPECS_VI[1],
   "duplicate-charge": CASE_SPECS_VI[2],
+  "discovery-signal-trap": CASE_SPECS_VI[3],
+  "roadmap-binding-constraint": CASE_SPECS_VI[4],
 };
 
 export function getLocalizedCaseSpecs(locale: Locale): readonly CaseSpec[] {

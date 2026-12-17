@@ -8,9 +8,11 @@ import {
   localizeCaseError,
 } from "../i18n/cases.vi";
 import { useLocale } from "../i18n/LocaleContext";
+import { DiscoveryPulsePanel } from "../DiscoveryPulsePanel";
 import { CASE_BY_ID, projectCandidateCaseView } from "./catalog";
 import { recommendNextCase, type ReducerErrorCode } from "./reducer";
 import {
+  CASE_ORDER,
   SKILL_ORDER,
   type CaseId,
   type CaseRun,
@@ -123,11 +125,9 @@ export function CaseReviewPanel({
     Object.keys(sameVersionPrior?.ratings ?? {}).length > 0 &&
     Object.keys(run.ratings).length > 0;
 
-  const catalogVersions: Record<CaseId, number> = {
-    "checkout-mix": CASE_BY_ID["checkout-mix"].version,
-    "payment-retry": CASE_BY_ID["payment-retry"].version,
-    "duplicate-charge": CASE_BY_ID["duplicate-charge"].version,
-  };
+  const catalogVersions = Object.fromEntries(
+    CASE_ORDER.map((id) => [id, CASE_BY_ID[id].version])
+  ) as Record<CaseId, number>;
 
   const nextRecommendation = recommendNextCase({
     currentCaseId: spec.id,
@@ -644,6 +644,12 @@ export function CaseReviewPanel({
           </div>
         </div>
       </section>
+
+      <DiscoveryPulsePanel
+        surface="case"
+        contextId={run.runId}
+        modeOrCaseId={spec.id}
+      />
     </div>
   );
 }

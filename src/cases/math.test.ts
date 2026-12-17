@@ -5,8 +5,10 @@ import {
   computePercentagePointsDelta,
   computeRate,
   deriveCheckoutMetrics,
+  deriveDiscoverySignalMetrics,
   deriveDuplicateChargeMetrics,
   deriveRetryMetrics,
+  deriveRoadmapConstraintMetrics,
   formatPercent,
   formatPercentagePoints,
 } from "./math";
@@ -70,6 +72,34 @@ describe("case interview catalog & reference math (T05)", () => {
     );
     expect(knownPath.newPathConfirmedRate).toBeCloseTo(0.0025, 6);
     expect(knownPath.priorPathConfirmedRate).toBeCloseTo(0, 6);
+  });
+
+  it("derives discovery funnel activation drop and survey coverage share accurately", () => {
+    const metrics = deriveDiscoverySignalMetrics(
+      CASE_FIXTURES["discovery-signal-trap"]
+    );
+    expect(metrics.priorOverallPaidRate).toBeCloseTo(0.24, 6);
+    expect(metrics.currentOverallPaidRate).toBeCloseTo(0.18, 6);
+    expect(metrics.overallPaidDeltaPp).toBeCloseTo(-6, 6);
+    expect(metrics.priorActivationRate).toBeCloseTo(0.7, 6);
+    expect(metrics.currentActivationRate).toBeCloseTo(0.5, 6);
+    expect(metrics.activationDeltaPp).toBeCloseTo(-20, 6);
+    expect(metrics.currentPaidGivenActivatedRate).toBeCloseTo(0.36, 6);
+    expect(metrics.surveyMissingIntegrationsShare).toBeCloseTo(0.55, 6);
+    expect(metrics.missingIntegrationsShareOfAllChurn).toBeCloseTo(22 / 492, 6);
+  });
+
+  it("derives roadmap capacity deficit, scoped plan total, and compounding MRR bleed", () => {
+    const metrics = deriveRoadmapConstraintMetrics(
+      CASE_FIXTURES["roadmap-binding-constraint"]
+    );
+    expect(metrics.requestedTotalWeeks).toBe(14);
+    expect(metrics.capacityDeficitWeeks).toBe(6);
+    expect(metrics.scopedPlanTotalWeeks).toBe(8);
+    expect(metrics.remainingCapacityWeeks).toBe(0);
+    expect(metrics.reconciliationChurnShare).toBeCloseTo(0.625, 6);
+    expect(metrics.reconciliationLostMrrUsd).toBe(7500);
+    expect(metrics.reconciliationLostArrUsd).toBe(90000);
   });
 
   it("guards zero and non-finite denominators safely", () => {

@@ -2199,3 +2199,121 @@ kbd {
     grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
   }
 }
+
+.discovery-pulse-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.discovery-pulse-sub {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.discovery-pulse-form {
+  display: grid;
+  gap: 14px;
+}
+
+.discovery-pulse-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.discovery-pulse-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.discovery-pulse-field label {
+  color: var(--text-strong);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.discovery-pulse-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.discovery-pulse-status {
+  margin: 0;
+  color: var(--success-strong);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .discovery-pulse-status {
+  color: var(--success);
+}
+
+.discovery-pulse-status.discovery-pulse-status--error,
+[data-theme="dark"] .discovery-pulse-status.discovery-pulse-status--error {
+  color: var(--danger);
+}
+
+.discovery-sprint-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--surface-elev);
+}
+
+.discovery-sprint-copy {
+  display: grid;
+  gap: 4px;
+  max-width: 58ch;
+  min-width: 0;
+}
+
+.discovery-sprint-copy h3 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 1rem;
+}
+
+.discovery-sprint-copy p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.discovery-sprint-btn {
+  justify-self: end;
+  padding: 10px 16px;
+  line-height: 1.25;
+}
+
+.discovery-sprint-status {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .discovery-pulse-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .discovery-sprint-box {
+    grid-template-columns: 1fr;
+  }
+
+  .discovery-sprint-btn {
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .discovery-pulse-actions .secondary-button {
+    width: 100%;
+  }
+}
