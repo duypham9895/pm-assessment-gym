@@ -25,7 +25,8 @@ function transpileTsFile(relPath, moduleCache = {}) {
 
   const customRequire = (specifier) => {
     if (specifier.startsWith(".")) {
-      const candidateTs = path.resolve(dir, `${specifier}.ts`);
+      const stripped = specifier.replace(/\.js$/, "");
+      const candidateTs = path.resolve(dir, `${stripped}.ts`);
       if (fs.existsSync(candidateTs)) {
         const rel = path.relative(projectRoot, candidateTs);
         if (moduleCache[rel]) return moduleCache[rel];

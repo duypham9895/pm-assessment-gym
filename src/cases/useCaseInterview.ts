@@ -319,6 +319,7 @@ export function useCaseInterview() {
         source?: Source;
         quote?: string;
         missing?: string;
+        origin?: "self" | "model_suggestion";
       }
     ): { ok: boolean; errorCode?: ReducerErrorCode; error?: string } => {
       const spec = getCaseSpec(caseId);

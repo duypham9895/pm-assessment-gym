@@ -830,6 +830,64 @@
   gap: 12px;
 }
 
+.case-ai-bar {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--surface-elev);
+}
+
+.case-ai-bar-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.case-ai-bar-copy strong {
+  color: var(--text-strong);
+  font-size: 0.96rem;
+}
+
+.case-ai-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.case-ai-code-field {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.case-ai-status,
+.case-ai-meta {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.case-ai-suggestion-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+
+.case-ai-suggestion-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 @media (max-width: 880px) {
   .case-compare-grid {
     grid-template-columns: 1fr;
@@ -850,7 +908,8 @@
   .case-stage-actions button,
   .case-brief-actions button,
   .case-next-actions button,
-  .case-notice-actions button {
+  .case-notice-actions button,
+  .case-ai-controls button {
     flex: 1 1 140px;
   }
 }

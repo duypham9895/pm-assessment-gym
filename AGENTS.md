@@ -11,7 +11,7 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 1. Keep `README.md` up to date with every meaningful change. When features, commands, project structure, deployment behavior, validation steps, or user-facing behavior change, update the README in the same work session so it remains the current source of truth.
 2. Prefer the core loop over feature count: Full Mock -> Results -> Weakest Drill -> Review -> repeat.
 3. Keep the UI calm, fast, dense, and assessment-focused. Do not turn the app into a marketing landing page.
-4. Keep the core assessment loop (`121` MCQs, `21`-question mock, guided cases) free and login-free. Follow the evidence-gated Dual-Engine roadmap in `docs/ROADMAP.md`: Phase 1 (`Now`) permits privacy-safe first-party funnel telemetry (`/api/telemetry` + Vercel Web Analytics) and post-run Discovery/Fake-Door instrumentation (`DiscoveryPulsePanel`) while keeping user accounts, AI tutor chat, readiness-score formulas, and automated payment checkout out of scope until their phase gates pass.
+4. Keep the core assessment loop (`121` MCQs, `21`-question mock, guided cases) free and login-free. Follow the evidence-gated Dual-Engine roadmap in `docs/ROADMAP.md`: Phase 1 (`Now`) adds privacy-safe first-party funnel telemetry (`/api/telemetry` + Vercel Web Analytics) and `DiscoveryPulsePanel`; Phase 2 (`Next`) adds the feature-flagged `/api/case-evaluate` AI rubric suggestion endpoint (`PM_BENCH_AI_EVAL_ENABLED` defaults off) and offline `npm run eval:cases` harness while keeping user accounts, open AI tutor chat, readiness-score formulas, and automated payment checkout out of scope until their phase gates pass.
 5. Treat content quality as product quality. Realistic prompts, plausible distractors, useful explanations, and calibrated difficulty matter more than adding new surfaces.
 6. Preserve existing unrelated user changes. Do not commit unless the user explicitly asks.
 7. When the user asks to publish work, commit and push the scoped changes. If a PR is created, verify checks; if checks fail, investigate and fix the root cause until checks are green, then merge the PR to `main` when it is safe and allowed.
@@ -32,7 +32,7 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 - Topic order: Product Analytics, Data Literacy, Chart Interpretation, Inductive Reasoning, Data Interpretation, A/B Testing.
 - Topic Drill: up to 10 questions from one topic, 90 seconds per question.
 - Question bank: 121 original questions (at least 20 per topic), five choices per question, balanced correct-answer letters.
-- Case Interview is a separate guided mode (`/case-interview` and `/case-interview/:caseId`) stored in `sessionStorage` (`pm-bench:case-interview:v1`), completely isolated from MCQ `SessionMode`, timed `localStorage` snapshots, scoring, and `/shared-review` packets. It currently includes 5 bilingual cases (`checkout-mix`, `payment-retry`, `duplicate-charge`, `discovery-signal-trap`, `roadmap-binding-constraint`).
+- Case Interview is a separate guided mode (`/case-interview` and `/case-interview/:caseId`) stored in `sessionStorage` (`pm-bench:case-interview:v1`), completely isolated from MCQ `SessionMode`, timed `localStorage` snapshots, scoring, and `/shared-review` packets. It currently includes 9 bilingual cases (`checkout-mix`, `payment-retry`, `duplicate-charge`, `discovery-signal-trap`, `roadmap-binding-constraint`, `ai-eval-launch-gate`, `ai-pricing-packaging`, `strategy-wedge-cannibalization`, `commercial-margin-recovery`).
 - Practice mode shows feedback immediately and then locks the revealed answer and confidence. Do not let click handlers or keyboard shortcuts mutate locked practice answers.
 - Exam mode hides feedback until submit and keeps answers editable before submission.
 - The question navigator should show current/answered/unanswered state only. Do not color answered pills as correct or wrong.
@@ -54,8 +54,11 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 
 - `src/App.tsx`: owns internal views (`home`, `test`, `results`, `frameworks`, `sharedReview`, `caseLibrary`, `caseDetail`), session state, timer, submission, shortcut integration, theme, and UI components.
 - `api/telemetry.ts` and `src/telemetry.ts`: privacy-safe first-party funnel, discovery, and Sprint Pass Fake-Door telemetry endpoint (`@neondatabase/serverless` + `@vercel/functions` `metric()`) with strict allowlists, email redaction, and daily hashed IP rate limiting.
+- `api/case-evaluate.ts` and `src/cases/aiEvaluator.ts`: rubric-grounded AI rubric suggestion endpoint (`ai` SDK + `Output.object` + `@vercel/functions` `metric()`), gated behind `PM_BENCH_AI_EVAL_ENABLED` and optional `PM_BENCH_SPRINT_PASS_CODES`, enforcing verbatim candidate quote checks and `hintAt === "investigate"` ceiling downgrades.
 - `src/DiscoveryPulsePanel.tsx`: accessible bilingual post-run discovery survey and `Interview Sprint Pass` Fake-Door preview mounted on `ResultsView` and `CaseReviewPanel`.
-- `src/cases/`: Case Interview catalog (`checkout-mix`, `payment-retry`, `duplicate-charge`, `discovery-signal-trap`, `roadmap-binding-constraint`), pure math, deterministic state machine, schema-validated `sessionStorage` recovery, and scoped UI views (`cases.css`).
+- `src/cases/`: Case Interview catalog (`checkout-mix`, `payment-retry`, `duplicate-charge`, `discovery-signal-trap`, `roadmap-binding-constraint`, `ai-eval-launch-gate`, `ai-pricing-packaging`, `strategy-wedge-cannibalization`, `commercial-margin-recovery`), pure math, deterministic state machine, schema-validated `sessionStorage` recovery, and scoped UI views (`cases.css`).
+- `scripts/eval-case-grader.mjs` and `docs/evals/golden-case-responses.json`: deterministic offline (`$0`) and gated live evaluation harness verifying rubric adherence, quote-fabrication rejection, hint-ceiling enforcement, and simulated `p95` per-run token cost.
+- `docs/strategy/unit-economics-and-sql-playbook.md` and `docs/discovery/discovery-protocol.md`: operating playbooks for live Neon SQL gate queries, `Interview Sprint Pass` unit economics, and 15-minute candidate discovery interviews.
 - `src/questions.ts`: topic labels/order, full mock distribution, difficulty distribution, and the 121-question bank.
 - `src/scoring.ts`: shuffling, full mock selection, topic drill selection, scoring, weakest-topic detection, review building, and wrong-review priority.
 - `src/storage.ts`: localStorage helpers for attempts, shortcut mode, and first-time keyboard tip dismissal.
@@ -83,6 +86,7 @@ Before claiming a meaningful implementation change is complete, run:
 npm run test
 npm run validate:questions
 npm run validate:i18n
+npm run eval:cases
 npm run build
 ```
 

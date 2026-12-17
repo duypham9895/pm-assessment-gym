@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   CASE_UI,
   getCaseCopy,
@@ -18,6 +18,7 @@ import {
   type CaseRun,
   type CaseSpec,
   type Level,
+  type Rating,
   type Skill,
   type Source,
   type TransferReview,
@@ -40,6 +41,7 @@ type CaseReviewPanelProps = {
     source?: Source;
     quote?: string;
     missing?: string;
+    origin?: "self" | "model_suggestion";
   }) => { ok: boolean; errorCode?: ReducerErrorCode; error?: string };
   onUpdateTransferReview: (
     transferReview: Exclude<TransferReview, "skipped">
@@ -108,6 +110,18 @@ export function CaseReviewPanel({
     inference: initialEditorState(run, "inference"),
     decision: initialEditorState(run, "decision"),
   }));
+  const passCodeId = useId();
+  const [passCode, setPassCode] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSuggestions, setAiSuggestions] = useState<Partial<Record<Skill, Rating>> | null>(
+    null
+  );
+  const [aiMeta, setAiMeta] = useState<{
+    model: string;
+    estimatedCostUsd: number;
+    fabricatedQuotesRejected: number;
+  } | null>(null);
 
   const initialFacts = viewModel.factButtons.filter(
     (fact) => fact.revealed && fact.phase === "investigate"
@@ -229,6 +243,75 @@ export function CaseReviewPanel({
     }
   };
 
+  const handleRequestAiSuggestion = async () => {
+    if (aiLoading) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const response = await fetch("/api/case-evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caseId: spec.id,
+          initial: run.initial ?? "",
+          revision: run.revision ?? "",
+          hintAt: run.hintAt,
+          locale,
+          passCode: passCode.trim() || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        model?: string;
+        ratings?: Partial<Record<Skill, Rating>>;
+        fabricatedQuotesRejected?: number;
+        estimatedCostUsd?: number;
+      };
+      if (response.status === 401 && data.code === "pass_required") {
+        setAiError(ui.aiPassRequiredError);
+        return;
+      }
+      if (!response.ok || !data.ok || !data.ratings) {
+        setAiError(copy.aiFallback);
+        return;
+      }
+      setAiSuggestions(data.ratings);
+      setAiMeta({
+        model: data.model ?? "",
+        estimatedCostUsd: data.estimatedCostUsd ?? 0,
+        fabricatedQuotesRejected: data.fabricatedQuotesRejected ?? 0,
+      });
+    } catch {
+      setAiError(copy.aiFallback);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleApplyAiSuggestion = (skill: Skill, suggestion: Rating) => {
+    const nextSource: Source = suggestion.evidence?.source ?? "initial";
+    const nextQuote = suggestion.evidence?.quote ?? "";
+    const nextMissing = suggestion.missing ?? "";
+    setEditors((prev) => ({
+      ...prev,
+      [skill]: {
+        level: suggestion.level,
+        source: nextSource,
+        quote: nextQuote,
+        missing: nextMissing,
+      },
+    }));
+    onSaveCriterionRating({
+      skill,
+      level: suggestion.level,
+      source: suggestion.evidence?.source,
+      quote: nextQuote,
+      missing: nextMissing,
+      origin: "model_suggestion",
+    });
+  };
+
   const criteriaToRevisit = SKILL_ORDER.filter((skill) => {
     const level = run.ratings[skill]?.level;
     return level === "not_yet" || level === "after_prompt";
@@ -348,10 +431,58 @@ export function CaseReviewPanel({
         </div>
         <p className="case-muted-copy">{ui.rubricHelp(getLevelLabel("unassessed", locale))}</p>
 
+        <div className="case-ai-bar">
+          <div className="case-ai-bar-copy">
+            <strong>{ui.aiSuggestHeading}</strong>
+            <p className="case-muted-copy">{ui.aiSuggestDesc}</p>
+          </div>
+          <div className="case-ai-controls">
+            <div className="case-ai-code-field">
+              <label className="case-field-label" htmlFor={passCodeId}>
+                {ui.aiPassCodeLabel}
+              </label>
+              <input
+                id={passCodeId}
+                type="text"
+                value={passCode}
+                placeholder={ui.aiPassCodePlaceholder}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                  }
+                }}
+                onChange={(event) => setPassCode(event.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={aiLoading}
+              onClick={handleRequestAiSuggestion}
+            >
+              {aiLoading ? ui.aiSuggestLoading : ui.aiSuggestButton}
+            </button>
+          </div>
+          {aiError && (
+            <p className="case-ai-status" role="status" aria-live="polite">
+              {aiError}
+            </p>
+          )}
+          {aiMeta && (
+            <p className="case-muted-copy case-ai-meta" role="status" aria-live="polite">
+              {ui.aiCostPrefix}: ${aiMeta.estimatedCostUsd.toFixed(4)}
+              {aiMeta.fabricatedQuotesRejected > 0
+                ? ` · ${ui.aiFilteredQuotesNote(aiMeta.fabricatedQuotesRejected)}`
+                : ""}
+            </p>
+          )}
+        </div>
+
         <div className="case-rubric-list">
           {SKILL_ORDER.map((skill) => {
             const editor = editors[skill];
             const savedRating = run.ratings[skill];
+            const aiSuggestion = aiSuggestions?.[skill];
             const skillLabel = getSkillLabel(skill, locale);
             const measurementBlockedByHint =
               skill === "measurement" && run.hintAt === "investigate";
@@ -372,8 +503,37 @@ export function CaseReviewPanel({
                   <span className="case-rating-status">
                     {ui.savedStatusPrefix}:{" "}
                     {getLevelLabel(savedRating?.level ?? "unassessed", locale)}
+                    {savedRating?.origin === "model_suggestion"
+                      ? ui.aiSavedSuggestionSuffix
+                      : ""}
                   </span>
                 </div>
+
+                {aiSuggestion && (
+                  <div className="case-ai-suggestion-card">
+                    <div className="case-ai-suggestion-head">
+                      <span className="case-source-label">
+                        {ui.aiSuggestionPreviewBadge} ·{" "}
+                        {getLevelLabel(aiSuggestion.level, locale)}
+                      </span>
+                      <button
+                        type="button"
+                        className="secondary-button compact-button"
+                        onClick={() => handleApplyAiSuggestion(skill, aiSuggestion)}
+                      >
+                        {savedRating?.origin === "model_suggestion" &&
+                        savedRating.level === aiSuggestion.level
+                          ? ui.aiAppliedNote
+                          : ui.aiApplyButton}
+                      </button>
+                    </div>
+                    <p className="case-muted-copy">
+                      {aiSuggestion.evidence
+                        ? `"${aiSuggestion.evidence.quote}"`
+                        : aiSuggestion.missing}
+                    </p>
+                  </div>
+                )}
 
                 <div className="case-rubric-controls">
                   <label className="case-field-label" htmlFor={`level-${skill}`}>
