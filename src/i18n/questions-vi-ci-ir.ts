@@ -269,7 +269,7 @@ export const QUESTIONS_VI_CI_IR: Record<string, LocalizedQuestionCopy> = {
       B: "Người dùng mới không cần dùng bộ lọc.",
       C: "Khả năng tìm thấy bộ lọc có thể đang cản trở người dùng tiếp cận một hành vi giá trị.",
       D: "Retention không liên quan tới cách điều hướng trong sản phẩm.",
-      E: "Nhóm phát triển nên đưa các bộ lọc vào gói trả phí.",
+      E: "Giới hạn bộ lọc cơ bản cho gói doanh nghiệp vì nhóm dùng sâu có retention cao hơn.",
     },
     explanation:
       "Bằng chứng gắn việc dùng bộ lọc với retention và cho thấy người dùng mới gặp khó khi tìm công cụ này. Suy luận tốt nhất là rào cản về độ dễ thấy đang chặn người dùng tiếp cận một hành vi có giá trị.",
@@ -334,7 +334,7 @@ export const QUESTIONS_VI_CI_IR: Record<string, LocalizedQuestionCopy> = {
       B: "Người dùng không hứng thú với nhóm sản phẩm này.",
       C: "Không thể chẩn đoán lý do người dùng bỏ ngang bước thanh toán.",
       D: "Mức độ minh bạch về phí hoặc số tiền phí nhiều khả năng góp phần gây bỏ bước.",
-      E: "Nhóm sản phẩm nên ẩn toàn bộ khoản phí cho tới sau khi mua hàng xong.",
+      E: "Dời bảng chi tiết phí sang email biên lai sau thanh toán để làm mượt phễu.",
     },
     explanation:
       "Cả phản hồi người dùng lẫn thời điểm rơi rụng trong funnel đều chỉ vào các khoản phí như một tác nhân tiềm ẩn. Suy luận này chưa phải bằng chứng cuối cùng, nhưng là hướng có cơ sở nhất để thử nghiệm tiếp.",
@@ -345,7 +345,7 @@ export const QUESTIONS_VI_CI_IR: Record<string, LocalizedQuestionCopy> = {
     choices: {
       A: "Các bước thiết lập không có liên hệ nào với tỷ lệ hoàn tất.",
       B: "Tỷ lệ hoàn tất sẽ luôn cải thiện đúng bằng một mức như nhau.",
-      C: "Nhóm phát triển nên ngừng đo tỷ lệ hoàn tất.",
+      C: "Giả định mỗi bước cắt bỏ luôn cộng thêm đúng một mức điểm phần trăm cố định mãi mãi.",
       D: "Cần xóa sạch toàn bộ các trường thiết lập ngay lập tức.",
       E: "Quy trình thiết lập rườm rà dường như ảnh hưởng tới tỷ lệ hoàn tất và nên định hướng cho các thử nghiệm tới.",
     },

@@ -176,7 +176,7 @@ export const QUESTIONS_VI_PA_DL: Record<string, LocalizedQuestionCopy> = {
     choices: {
       A: "Hoàn tất onboarding là vô dụng ở mọi sản phẩm SaaS.",
       B: "Hành vi sản phẩm không thể tác động đến doanh thu mở rộng.",
-      C: "Đội ngũ nên ngừng đo lường onboarding.",
+      C: "Rút ngắn thêm danh sách bước onboarding cho tới khi tỷ lệ hoàn tất đạt 95%.",
       D: "Đội ngũ kinh doanh là nguyên nhân khiến hai chỉ số lệch nhau.",
       E: "Sự kiện hoàn tất mới có thể không phản ánh những hành động dự báo khả năng mở rộng.",
     },
@@ -243,7 +243,7 @@ export const QUESTIONS_VI_PA_DL: Record<string, LocalizedQuestionCopy> = {
       B: "Lượt mua hàng chắc chắn khiến đội ngũ gửi nhiều email hơn.",
       C: "Hai biến biến động cùng nhau, nhưng quan hệ nhân quả vẫn cần bằng chứng mạnh hơn.",
       D: "Tương quan đồng nghĩa thử nghiệm đã có ý nghĩa thống kê.",
-      E: "PM nên ngừng đo lường lượt mua hàng.",
+      E: "Tăng gấp đôi tần suất gửi email cho mọi phân khúc để thu về mức tăng tương ứng.",
     },
     explanation:
       "Tương quan chỉ thể hiện mức liên hệ, không chứng minh nguyên nhân. PM cần thiết kế chặt chẽ hơn như thử nghiệm có đối chứng, nhóm holdout hoặc phân tích nhân quả trước khi ghi công lượt mua cho email.",

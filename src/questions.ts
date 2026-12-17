@@ -187,8 +187,8 @@ const SEED_QUESTIONS: Question[] = [
     choices: [
       { id: "A", text: "The median and distribution of order values." },
       { id: "B", text: "Only the highest order value." },
-      { id: "C", text: "Whether the logo color changed." },
-      { id: "D", text: "The number of app store reviews." },
+      { id: "C", text: "Total gross merchandise volume summed without customer-segment breakdown." },
+      { id: "D", text: "Week-over-week revenue growth without checking order count or customer mix." },
       { id: "E", text: "The average without any context because averages are robust." },
     ],
     correctChoiceId: "A",
@@ -265,7 +265,7 @@ const SEED_QUESTIONS: Question[] = [
       { id: "B", text: "Daily acquisition is weakening even though the cumulative line keeps increasing." },
       { id: "C", text: "The cumulative chart is invalid because it never goes down." },
       { id: "D", text: "Retention is improving because cumulative users rise." },
-      { id: "E", text: "The team should hide daily signup charts." },
+      { id: "E", text: "Report only the cumulative total because daily fluctuations add noise." },
     ],
     correctChoiceId: "B",
     explanation:
@@ -284,7 +284,7 @@ const SEED_QUESTIONS: Question[] = [
       { id: "B", text: "The visual correlation is suggestive, but the PM needs a better causal analysis." },
       { id: "C", text: "Revenue would be zero without ads." },
       { id: "D", text: "Dual-axis charts always prove causality." },
-      { id: "E", text: "The PM should stop measuring revenue." },
+      { id: "E", text: "Scale ad spend immediately in proportion to the secondary axis slope." },
     ],
     correctChoiceId: "B",
     explanation:
@@ -301,7 +301,7 @@ const SEED_QUESTIONS: Question[] = [
     choices: [
       { id: "A", text: "Compare against normal weekday seasonality and prior Mondays." },
       { id: "B", text: "Credit the campaign because the launch day had a spike." },
-      { id: "C", text: "Ignore the chart because seasonality is impossible to handle." },
+      { id: "C", text: "Compare Monday directly against Saturday to measure the full campaign lift." },
       { id: "D", text: "Use cumulative users instead of weekly users." },
       { id: "E", text: "Move all launches to Saturdays." },
     ],
@@ -885,7 +885,7 @@ const EXPANDED_QUESTIONS: Question[] = [
     choices: {
       A: "Onboarding completion is useless in every SaaS product.",
       B: "Expansion revenue cannot be influenced by product behavior.",
-      C: "The team should stop measuring onboarding.",
+      C: "Shorten the onboarding checklist further until completion reaches 95%.",
       D: "The sales team caused the metric mismatch.",
       E: "The new completion event may not represent the actions that predict expansion.",
     },
@@ -983,7 +983,7 @@ const EXPANDED_QUESTIONS: Question[] = [
       B: "Purchases definitely cause the team to send more emails.",
       C: "The variables move together, but causality still needs stronger evidence.",
       D: "Correlation means the experiment is statistically significant.",
-      E: "The PM should stop measuring purchases.",
+      E: "Double email frequency for every segment to capture a proportional lift.",
     },
     correctChoiceId: "C",
     explanation:
@@ -1592,7 +1592,7 @@ const EXPANDED_QUESTIONS: Question[] = [
       B: "New users do not need filters.",
       C: "Filter discoverability may be blocking users from reaching a valuable behavior.",
       D: "Retention is unrelated to product navigation.",
-      E: "The team should hide filters behind paid plans.",
+      E: "Restrict basic filters to enterprise plans because power users retain better.",
     },
     correctChoiceId: "C",
     explanation:
@@ -1687,7 +1687,7 @@ const EXPANDED_QUESTIONS: Question[] = [
       B: "Users are not interested in the product category.",
       C: "Checkout abandonment is impossible to diagnose.",
       D: "Fee transparency or fee amount likely contributes to abandonment.",
-      E: "The team should hide all fees until after purchase.",
+      E: "Defer fee breakdowns to the post-payment receipt email to smooth the funnel.",
     },
     correctChoiceId: "D",
     explanation:
@@ -1704,7 +1704,7 @@ const EXPANDED_QUESTIONS: Question[] = [
     choices: {
       A: "Setup steps have no relationship to completion.",
       B: "Completion will always improve by the same amount.",
-      C: "The team should stop measuring completion.",
+      C: "Assume every removed step adds an identical percentage-point lift forever.",
       D: "All setup fields should be deleted immediately.",
       E: "Setup friction appears to influence completion and should guide future tests.",
     },

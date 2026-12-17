@@ -573,6 +573,24 @@ export const UI_COPY = {
       sprintButton: "Preview Sprint Pass ($19 / 14 days)",
       sprintRecordedStatus:
         "Early-access interest recorded. Core mocks and cases stay free; AI rubric critique opens after pilot calibration.",
+      sprintIncludes: [
+        "AI rubric check with quote guard across all 9 PM cases",
+        "40 evaluations included over 14 days",
+        "14-day expiring private mentor review links",
+      ],
+      wtpPrompt: "Which 14-day pass price feels fair once live?",
+      wtpOptions: [
+        { value: "usd_9", label: "$9 / 14d" },
+        { value: "usd_19", label: "$19 / 14d" },
+        { value: "usd_29", label: "$29 / 14d" },
+        { value: "free_only", label: "Free only" },
+      ],
+      wtpSavedStatus: "Price feedback noted anonymously.",
+      passCodeLabel: "Already have a Concierge pass code?",
+      passCodePlaceholder: "Paste code (saved for this browser tab)",
+      passCodeSaveButton: "Save pass code",
+      passCodeSavedStatus: "Pass code saved for Case Review in this tab.",
+      checkoutCta: "Get Interview Sprint Pass",
     },
     hostedShare: {
       sectionTitle: "Optional private review link",
@@ -921,6 +939,24 @@ export const UI_COPY = {
       sprintButton: "Xem gói Sprint Pass ($19 / 14 ngày)",
       sprintRecordedStatus:
         "Đã ghi nhận nhu cầu dùng thử. Các bài thi và case cốt lõi vẫn miễn phí; tính năng AI chấm theo rubric sẽ mở ngay sau đợt hiệu chuẩn.",
+      sprintIncludes: [
+        "Gợi ý chấm theo rubric kèm lọc trích dẫn thật cho cả 9 bài case PM",
+        "Hạn mức 40 lượt đánh giá trong 14 ngày",
+        "Link xem bài riêng tư gửi mentor có thời hạn 14 ngày",
+      ],
+      wtpPrompt: "Mức giá gói 14 ngày nào hợp lý nhất khi mở chính thức?",
+      wtpOptions: [
+        { value: "usd_9", label: "$9 / 14 ngày" },
+        { value: "usd_19", label: "$19 / 14 ngày" },
+        { value: "usd_29", label: "$29 / 14 ngày" },
+        { value: "free_only", label: "Chỉ dùng miễn phí" },
+      ],
+      wtpSavedStatus: "Đã ghi nhận ẩn danh mức giá ưu tiên của bạn.",
+      passCodeLabel: "Đã có mã dùng thử Concierge?",
+      passCodePlaceholder: "Dán mã (lưu ngay cho tab đang mở)",
+      passCodeSaveButton: "Lưu mã",
+      passCodeSavedStatus: "Đã lưu mã dùng thử cho phần Đánh giá Case trong tab này.",
+      checkoutCta: "Mở Interview Sprint Pass",
     },
     hostedShare: {
       sectionTitle: "Link xem bài riêng tư (tùy chọn)",

@@ -1,6 +1,13 @@
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocale } from "./i18n/LocaleContext";
 import { UI_COPY } from "./i18n/ui";
+import {
+  clearSavedSprintPassCode,
+  loadSavedSprintPassCode,
+  resolveCheckoutUrl,
+  saveSprintPassCode,
+  type WtpPriceAnchor,
+} from "./sprintPassClient";
 import { submitTelemetrySignal } from "./telemetry";
 
 type DiscoveryPulsePanelProps = {
@@ -12,6 +19,7 @@ type DiscoveryPulsePanelProps = {
 type PersistedPulseRecord = {
   discoverySubmitted?: boolean;
   sprintPassClicked?: boolean;
+  wtpAnchor?: WtpPriceAnchor;
 };
 
 const PULSE_STORAGE_KEY = "pm-bench:discovery-pulse:v1";
@@ -52,6 +60,10 @@ export function DiscoveryPulsePanel({
   const roleId = useId();
   const gapId = useId();
   const noteId = useId();
+  const sprintCodeId = useId();
+  const checkoutUrl = resolveCheckoutUrl(
+    (import.meta as { env?: Record<string, unknown> }).env?.VITE_SPRINT_PASS_CHECKOUT_URL
+  );
 
   const [targetRole, setTargetRole] = useState<string>(copy.roleOptions[0].value);
   const [painPoint, setPainPoint] = useState<string>(copy.gapOptions[0].value);
@@ -63,11 +75,19 @@ export function DiscoveryPulsePanel({
   const [sprintClicked, setSprintClicked] = useState<boolean>(() =>
     Boolean(loadPulseRecord(contextId).sprintPassClicked)
   );
+  const [selectedWtp, setSelectedWtp] = useState<WtpPriceAnchor | undefined>(
+    () => loadPulseRecord(contextId).wtpAnchor
+  );
+  const [passCodeInput, setPassCodeInput] = useState<string>(() => loadSavedSprintPassCode());
+  const [passCodeSaved, setPassCodeSaved] = useState(false);
 
   useEffect(() => {
     const stored = loadPulseRecord(contextId);
     setDiscoveryState(stored.discoverySubmitted ? "saved" : "idle");
     setSprintClicked(Boolean(stored.sprintPassClicked));
+    setSelectedWtp(stored.wtpAnchor);
+    setPassCodeInput(loadSavedSprintPassCode());
+    setPassCodeSaved(false);
   }, [contextId]);
 
   const handleNoteKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -116,6 +136,34 @@ export function DiscoveryPulsePanel({
         painPoint,
       },
     });
+  };
+
+  const handleSelectWtp = async (anchor: WtpPriceAnchor) => {
+    setSelectedWtp(anchor);
+    savePulseRecord(contextId, { wtpAnchor: anchor });
+    await submitTelemetrySignal({
+      eventName: "sprint_pass_wtp",
+      surface,
+      locale,
+      properties: {
+        mode: modeOrCaseId,
+        targetRole,
+        painPoint,
+        priceAnchor: anchor,
+      },
+    });
+  };
+
+  const handleSavePassCode = () => {
+    const trimmed = passCodeInput.trim();
+    if (!trimmed) {
+      clearSavedSprintPassCode();
+      setPassCodeSaved(false);
+      return;
+    }
+    saveSprintPassCode(trimmed);
+    setPassCodeInput(trimmed);
+    setPassCodeSaved(true);
   };
 
   return (
@@ -205,13 +253,81 @@ export function DiscoveryPulsePanel({
           {copy.sprintButton}
         </button>
         {sprintClicked && (
-          <p
-            className="discovery-pulse-status discovery-sprint-status"
-            role="status"
-            aria-live="polite"
-          >
-            {copy.sprintRecordedStatus}
-          </p>
+          <div className="discovery-sprint-drawer">
+            <p
+              className="discovery-pulse-status discovery-sprint-status"
+              role="status"
+              aria-live="polite"
+            >
+              {copy.sprintRecordedStatus}
+            </p>
+            <ul className="discovery-sprint-bullets">
+              {copy.sprintIncludes.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <div className="discovery-wtp-section">
+              <span className="discovery-wtp-label">{copy.wtpPrompt}</span>
+              <div className="discovery-wtp-group" role="group" aria-label={copy.wtpPrompt}>
+                {copy.wtpOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`secondary-button discovery-wtp-btn${
+                      selectedWtp === option.value ? " active" : ""
+                    }`}
+                    aria-pressed={selectedWtp === option.value}
+                    onClick={() => handleSelectWtp(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {selectedWtp && (
+                <p className="discovery-pulse-status" role="status" aria-live="polite">
+                  {copy.wtpSavedStatus}
+                </p>
+              )}
+            </div>
+            <div className="discovery-pass-field">
+              <label htmlFor={sprintCodeId}>{copy.passCodeLabel}</label>
+              <div className="discovery-pass-row">
+                <input
+                  id={sprintCodeId}
+                  type="text"
+                  value={passCodeInput}
+                  placeholder={copy.passCodePlaceholder}
+                  onKeyDown={handleNoteKeyDown}
+                  onChange={(event) => {
+                    setPassCodeInput(event.target.value);
+                    setPassCodeSaved(false);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={handleSavePassCode}
+                >
+                  {copy.passCodeSaveButton}
+                </button>
+                {checkoutUrl && (
+                  <a
+                    className="primary-button discovery-checkout-link"
+                    href={checkoutUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {copy.checkoutCta}
+                  </a>
+                )}
+              </div>
+              {passCodeSaved && (
+                <p className="discovery-pulse-status" role="status" aria-live="polite">
+                  {copy.passCodeSavedStatus}
+                </p>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </section>

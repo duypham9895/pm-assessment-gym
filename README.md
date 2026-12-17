@@ -83,8 +83,8 @@ See `docs/superpowers/specs/2026-05-25-hosted-private-share-links-prd.md` for th
 ## Product Roadmap & Telemetry
 
 - **Phased roadmap:** See `docs/ROADMAP.md` and the [GitHub Projects v2 Roadmap](https://github.com/users/duypham9895/projects/3) (`Now / Next / Later / Not-Now` gated plan across Product Analytics, Customer Discovery, AI PM Evals, Product Strategy, Pricing/Monetization, Commercial Ownership, and Roadmap Prioritization).
-- **Telemetry endpoint (`api/telemetry.ts`):** Validates event allowlists (`session_start`, `session_complete`, `weakest_drill_click`, `share_packet_copy`, `share_link_create`, `share_link_revoke`, `case_start`, `case_stage_submit`, `case_complete`, `discovery_response`, `sprint_pass_interest`), rejects foreign `Origin` headers (`403`) and payloads over `4096` bytes (`413`), redacts email patterns in optional notes, never stores raw IPs or User-Agent strings, and rate-limits using an ephemeral daily salted IP hash. Stores events in Neon Postgres (`pm_bench_events`) when configured or Private Vercel Blob (`telemetry/events/...`) when `BLOB_READ_WRITE_TOKEN` is connected, returning `202` gracefully if neither is configured locally.
-- **AI Case Evaluator budget cap (`api/case-evaluate.ts`):** Kept disabled by default (`PM_BENCH_AI_EVAL_ENABLED` unset) at `$0.00` spend and protected by a `$2/month` Vercel AI Gateway project budget guardrail when activated.
+- **Telemetry endpoint (`api/telemetry.ts`) & Gate 1 CLI (`npm run telemetry:report`):** Validates event allowlists (`session_start`, `session_complete`, `weakest_drill_click`, `share_packet_copy`, `share_link_create`, `share_link_revoke`, `case_start`, `case_stage_submit`, `case_complete`, `discovery_response`, `sprint_pass_interest`, `sprint_pass_wtp`), rejects foreign `Origin` headers (`403`) and payloads over `4096` bytes (`413`), redacts email patterns in optional notes, never stores raw IPs or User-Agent strings, and rate-limits using an ephemeral daily salted IP hash. Stores events in Neon Postgres (`pm_bench_events`) when configured or Private Vercel Blob (`telemetry/events/...`) when `BLOB_READ_WRITE_TOKEN` is connected, returning `202` gracefully if neither is configured locally; inspect funnel and WTP aggregates locally with `npm run telemetry:report -- --json`.
+- **AI Case Evaluator & Interview Sprint Pass (`api/case-evaluate.ts`, `npm run pass:issue`):** Kept disabled by default (`PM_BENCH_AI_EVAL_ENABLED` unset) at `$0.00` spend and protected by a `$2/month` Vercel AI Gateway project budget guardrail when activated. Supports stateless 14-day HMAC-signed `sp1.*` Sprint Passes (`PM_BENCH_SPRINT_PASS_SECRET` / `npm run pass:issue`) or static `PM_BENCH_SPRINT_PASS_CODES` with a 40-eval per-pass quota guard (`429 pass_quota_exhausted`), `sessionStorage` pass sharing between `DiscoveryPulsePanel` and `CaseReviewPanel`, and an optional gated `https://` `VITE_SPRINT_PASS_CHECKOUT_URL` external link slot.
 
 ## Why 21 questions?
 
@@ -187,7 +187,7 @@ npm run validate:questions
 npm run validate:i18n
 ```
 
-Checks topic coverage, question structure, and correct-answer letter balance (`validate:questions`), 121/121 Vietnamese MCQ translation parity, 9/9 Vietnamese Case Interview catalog parity, numeric consistency, and anti-translationese guards (`validate:i18n`), plus the offline 24-case AI rubric guardrail suite (`eval:cases`). When the total count is not divisible by five, exact answer-letter balance is impossible, so the importer keeps letters within one of the expected count.
+Checks topic coverage, question structure, `0` weak-distractor warnings, and correct-answer letter balance (`validate:questions`), 121/121 Vietnamese MCQ translation parity, 9/9 Vietnamese Case Interview catalog parity, numeric consistency, and anti-translationese guards (`validate:i18n`), plus the offline 24-case AI rubric guardrail suite (`eval:cases`). Also run `npm run telemetry:report -- --json` to inspect Gate 1 telemetry scorecards without exposing raw rows. When the total count is not divisible by five, exact answer-letter balance is impossible, so the importer keeps letters within one of the expected count.
 
 ## Project structure
 
@@ -202,10 +202,13 @@ Checks topic coverage, question structure, and correct-answer letter balance (`v
 - `api/share-packets.ts` — Hosted Private Share Links Vercel Function (`POST`, `GET`, `DELETE`) with high-entropy IDs, creator revoke tokens, `7`/`14`-day expiry, dual Neon/Private Blob storage, and `noindex` headers.
 - `src/storage.ts` — localStorage persistence of the last 5 attempts, shortcut preferences, active assessment session snapshots, and hosted share creator revoke receipts (`pm-bench:hosted-shares:v1`).
 - `src/shortcuts.ts` — keyboard shortcut definitions, key matching, and editable/modal guards.
-- `src/App.tsx` — UI: home, test, results, frameworks, shared review, and case interview integration.
+- `src/App.tsx` — UI: home, test, results, frameworks, and case interview integration.
+- `src/ShareReviewViews.tsx` — code-split share/review bundle (`TimingSummaryPanel`, `ShareReviewDialog`, `SharedReviewView`, and `ImportedPacketReview`).
 - `src/ModalOverlay.tsx` — shared accessible modal dialog overlay with focus trapping and Escape/backdrop handling.
-- `api/telemetry.ts` — privacy-safe Vercel Function storing funnel, discovery, share-link, and Sprint Pass Fake-Door events in Neon Postgres (`pm_bench_events`) or Private Vercel Blob fallback.
-- `api/case-evaluate.ts` — feature-flagged Vercel Function (`PM_BENCH_AI_EVAL_ENABLED`) returning rubric-grounded AI suggestions (`ai` + `zod` + `@vercel/functions` metrics).
+- `api/telemetry.ts` — privacy-safe Vercel Function storing funnel, discovery, share-link, Sprint Pass Fake-Door, and WTP price-anchor events in Neon Postgres (`pm_bench_events`) or Private Vercel Blob fallback.
+- `src/telemetryReport.ts` — pure Gate 1 telemetry scorecard aggregator powering `npm run telemetry:report`.
+- `api/case-evaluate.ts` — feature-flagged Vercel Function (`PM_BENCH_AI_EVAL_ENABLED`) returning rubric-grounded AI suggestions (`ai` + `zod` + `@vercel/functions` metrics) with signed 14-day `sp1.*` Sprint Pass validation and 40-eval quota protection.
+- `src/sprintPassServer.ts` & `src/sprintPassClient.ts` — stateless HMAC Sprint Pass issuer/verifier (`npm run pass:issue`) and browser `sessionStorage` + checkout URL resolver.
 - `src/telemetry.ts` — browser telemetry helper managing anonymous tab-scoped IDs in `sessionStorage` (`pm-bench:anon-session:v1`).
 - `src/DiscoveryPulsePanel.tsx` — bilingual post-run discovery survey and `Interview Sprint Pass` pilot preview panel.
 - `src/cases/` — Case Interview domain types, reference math, authored 9-case catalog, AI evaluator prompt/guardrail helpers (`aiEvaluator.ts`), deterministic reducer, tab-scoped `sessionStorage` recovery, scoped styles (`cases.css`), and library/workspace/review views.

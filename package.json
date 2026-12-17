@@ -6,6 +6,8 @@
     "validate:questions": "node scripts/validate-question-bank.mjs",
     "validate:i18n": "node scripts/validate-i18n.mjs",
     "eval:cases": "node scripts/eval-case-grader.mjs",
+    "telemetry:report": "node scripts/telemetry-report.mjs",
+    "pass:issue": "node scripts/issue-sprint-pass.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
