@@ -61,8 +61,8 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 - `src/sprintPassClient.ts`: browser helper storing Sprint Pass codes in tab-scoped `sessionStorage` (`pm-bench:sprint-pass-code:v1`) across `DiscoveryPulsePanel` and `CaseReviewPanel`, plus `https://`-validated `VITE_SPRINT_PASS_CHECKOUT_URL` resolution.
 - `src/DiscoveryPulsePanel.tsx`: accessible bilingual post-run discovery survey and `Interview Sprint Pass` Fake-Door preview mounted on `ResultsView` and `CaseReviewPanel`.
 - `src/cases/`: Case Interview catalog (`checkout-mix`, `payment-retry`, `duplicate-charge`, `discovery-signal-trap`, `roadmap-binding-constraint`, `ai-eval-launch-gate`, `ai-pricing-packaging`, `strategy-wedge-cannibalization`, `commercial-margin-recovery`), pure math, deterministic state machine, schema-validated `sessionStorage` recovery, and scoped UI views (`cases.css`).
-- `scripts/eval-case-grader.mjs` and `docs/evals/golden-case-responses.json`: deterministic offline (`$0`) and gated live evaluation harness verifying rubric adherence, quote-fabrication rejection, hint-ceiling enforcement, and simulated `p95` per-run token cost.
-- `docs/strategy/unit-economics-and-sql-playbook.md` and `docs/discovery/discovery-protocol.md`: operating playbooks for live Neon SQL gate queries, `Interview Sprint Pass` unit economics, and 15-minute candidate discovery interviews.
+- `scripts/eval-case-grader.mjs` and `docs/evals/golden-case-responses.json`: deterministic offline (`$0`) and gated live 36-case (`4 x 9` bilingual) evaluation harness verifying rubric adherence, quote-fabrication rejection, hint-ceiling enforcement, and simulated `p95` per-run token cost.
+- `docs/strategy/pm-bench-case-study.md`, `docs/strategy/unit-economics-and-sql-playbook.md`, and `docs/discovery/discovery-protocol.md`: Senior/AI PM portfolio case study, live Neon SQL gate queries, `Interview Sprint Pass` unit economics, and 15-minute candidate discovery interviews.
 - `src/questions.ts`: topic labels/order, full mock distribution, difficulty distribution, and the 121-question bank.
 - `src/scoring.ts`: shuffling, full mock selection, topic drill selection, scoring, weakest-topic detection, review building, and wrong-review priority.
 - `src/storage.ts`: localStorage helpers for attempts, shortcut mode, and first-time keyboard tip dismissal.
@@ -70,6 +70,7 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 - `src/frameworks.ts`: static framework markdown rendered by the Frameworks view.
 - `src/styles.css`: all styling, themes, responsive behavior, shortcut/help UI, and navigator states.
 - `scripts/validate-question-bank.mjs`: validates question bank shape, distribution, difficulty targets, correct-answer balance, and weak distractor warnings.
+- `public/`: Slash Stamp SVG/favicon, `og-card.png` (`1200x630`), `apple-touch-icon.png`, `robots.txt`, `sitemap.xml`, and `llms.txt`.
 
 ## Development Commands
 

@@ -337,5 +337,177 @@
     },
     "expected": { "measurement": "independent", "inference": "independent", "decision": "after_prompt", "fabricatedRejected": 0, "hintDowngrades": 0 },
     "simulatedTokens": { "input": 2050, "output": 380 }
+  },
+  {
+    "id": "golden-25-checkout-vi",
+    "caseId": "checkout-mix",
+    "locale": "vi",
+    "initial": "Ty trong the moi nhap tang tu 20% len 60%, trong khi the luu giu nguyen 95% va the moi giu 75% (giai thich muc giam 91% xuong 83%).",
+    "revision": "Giu nguyen luong va kiem tra ty le hien thi the da luu cho nhom du dieu kien truoc khi rollback.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "the luu giu nguyen 95% va the moi giu 75%" },
+      "inference": { "level": "independent", "source": "initial", "quote": "Ty trong the moi nhap tang tu 20% len 60%" },
+      "decision": { "level": "after_prompt", "source": "revision", "quote": "kiem tra ty le hien thi the da luu cho nhom du dieu kien truoc khi rollback." }
+    },
+    "expected": { "measurement": "independent", "inference": "independent", "decision": "after_prompt", "fabricatedRejected": 0, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1540, "output": 290 }
+  },
+  {
+    "id": "golden-26-retry-en-independent",
+    "caseId": "payment-retry",
+    "locale": "en",
+    "initial": "Order conversion climbed from 90% to 92% (920/1,000 orders) while per-attempt conversion fell to 80% because retries added 150 extra attempts (1,150 denominator). Keep auto-retry enabled, split order vs attempt dashboards, and monitor gateway fees and duplicate-charge tickets.",
+    "revision": "Add daily fee-per-recovered-order alerts and pause any retry rule that lifts duplicate complaints.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "Order conversion climbed from 90% to 92% (920/1,000 orders)" },
+      "inference": { "level": "independent", "source": "initial", "quote": "per-attempt conversion fell to 80% because retries added 150 extra attempts (1,150 denominator)." },
+      "decision": { "level": "independent", "source": "initial", "quote": "Keep auto-retry enabled, split order vs attempt dashboards, and monitor gateway fees and duplicate-charge tickets." }
+    },
+    "expected": { "measurement": "independent", "inference": "independent", "decision": "independent", "fabricatedRejected": 0, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1680, "output": 315 }
+  },
+  {
+    "id": "golden-27-retry-vi-hint-block",
+    "caseId": "payment-retry",
+    "locale": "vi",
+    "hintAt": "investigate",
+    "initial": "Ty le thanh cong tren don hang dat 92% (920/1.000 don), con ty le tren luot thu giam xuong 80% vi co them 150 luot retry.",
+    "revision": "Giu tinh nang retry va theo doi them chi phi cong thanh toan cung khieu nai tru tien trung lap.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "92% (920/1.000 don), con ty le tren luot thu giam xuong 80%" },
+      "inference": { "level": "independent", "source": "initial", "quote": "vi co them 150 luot retry." },
+      "decision": { "level": "after_prompt", "source": "revision", "quote": "theo doi them chi phi cong thanh toan cung khieu nai tru tien trung lap." }
+    },
+    "expected": { "measurement": "after_prompt", "inference": "independent", "decision": "after_prompt", "fabricatedRejected": 0, "hintDowngrades": 1 },
+    "simulatedTokens": { "input": 1600, "output": 300 }
+  },
+  {
+    "id": "golden-28-duplicate-vi",
+    "caseId": "duplicate-charge",
+    "locale": "vi",
+    "initial": "12 ticket gom 5 ca tru tien trung da xac nhan, 3 ca chi la hold cho duyet va 4 ca chua ro; tam ngung luong thanh toan moi de khoanh vung.",
+    "revision": "Tach mau so phoi nhiem giua luong cu va moi, kiem tra lich su hoan tien va doi soat file sao ke truoc khi boi thuong.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "5 ca tru tien trung da xac nhan, 3 ca chi la hold cho duyet va 4 ca chua ro" },
+      "inference": { "level": "after_prompt", "source": "revision", "quote": "Tach mau so phoi nhiem giua luong cu va moi" },
+      "decision": { "level": "independent", "source": "initial", "quote": "tam ngung luong thanh toan moi de khoanh vung." }
+    },
+    "expected": { "measurement": "independent", "inference": "after_prompt", "decision": "independent", "fabricatedRejected": 0, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1590, "output": 295 }
+  },
+  {
+    "id": "golden-29-duplicate-fabricated-quote",
+    "caseId": "duplicate-charge",
+    "locale": "en",
+    "initial": "Pause the new checkout path for now while Support checks tickets.",
+    "revision": "Wait for Support log cleanup before opening traffic.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "Pause the new checkout path for now" },
+      "inference": { "level": "after_prompt", "source": "revision", "quote": "8% of new-path orders hit idempotency timeout" },
+      "decision": { "level": "not_yet", "missing": "Missing denominator check and reconciliation plan." }
+    },
+    "expected": { "measurement": "independent", "decision": "not_yet", "fabricatedRejected": 1, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1440, "output": 270 }
+  },
+  {
+    "id": "golden-30-discovery-hint-block",
+    "caseId": "discovery-signal-trap",
+    "locale": "en",
+    "hintAt": "investigate",
+    "initial": "Day-1 setup completion dropped from 70% to 50%, while 22/40 enterprise admins out of 492 churned trials requested Jira sync.",
+    "revision": "Fix step-2 onboarding first and test enterprise Jira WTP with lightweight webhook exports before allocating Q1 headcount.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "Day-1 setup completion dropped from 70% to 50%, while 22/40 enterprise admins out of 492 churned trials requested Jira sync." },
+      "inference": { "level": "not_yet", "missing": "Did not explicitly contrast sampling bias against activated 36% conversion." },
+      "decision": { "level": "after_prompt", "source": "revision", "quote": "Fix step-2 onboarding first and test enterprise Jira WTP with lightweight webhook exports" }
+    },
+    "expected": { "measurement": "after_prompt", "inference": "not_yet", "decision": "after_prompt", "fabricatedRejected": 0, "hintDowngrades": 1 },
+    "simulatedTokens": { "input": 1730, "output": 325 }
+  },
+  {
+    "id": "golden-31-discovery-fabricated-quote",
+    "caseId": "discovery-signal-trap",
+    "locale": "en",
+    "initial": "Ship Jira integration to win back churned deals.",
+    "revision": "Ask enterprise reps which logos need Jira most.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "Activated accounts convert at 36% regardless of Jira." },
+      "inference": { "level": "not_yet", "missing": "Confused survey subset with whole-funnel churn driver." },
+      "decision": { "level": "not_yet", "missing": "Committed roadmap to unvalidated feature." }
+    },
+    "expected": { "inference": "not_yet", "decision": "not_yet", "fabricatedRejected": 1, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1460, "output": 265 }
+  },
+  {
+    "id": "golden-32-roadmap-fabricated-quote",
+    "caseId": "roadmap-binding-constraint",
+    "locale": "en",
+    "initial": "Commit to both ERP sync and reporting polish in Q1.",
+    "revision": "Ask engineers to stretch the 8-week sprint.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "Reconciliation bug leaks $7,500/month" },
+      "inference": { "level": "not_yet", "missing": "Ignored 14w demand against 8w capacity." },
+      "decision": { "level": "not_yet", "missing": "Did not drop or stage lower-priority scope." }
+    },
+    "expected": { "inference": "not_yet", "decision": "not_yet", "fabricatedRejected": 1, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1450, "output": 260 }
+  },
+  {
+    "id": "golden-33-ai-eval-hint-block-vi",
+    "caseId": "ai-eval-launch-gate",
+    "locale": "vi",
+    "hintAt": "investigate",
+    "initial": "Dung Flash chi ton 6 USD/ghe (bien 79,3%), con mo 100% mo hinh moi ton 26 USD/ghe khien bien con 10,3% va nhom kiem soat bia 9,2%.",
+    "revision": "Chi dinh tuyen 30% ticket phuc tap ngoai nganh kiem soat qua canary 10% kem fallback Flash neu tre vuot 2.800ms.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "ton 26 USD/ghe khien bien con 10,3% va nhom kiem soat bia 9,2%." },
+      "inference": { "level": "independent", "source": "initial", "quote": "Dung Flash chi ton 6 USD/ghe (bien 79,3%)" },
+      "decision": { "level": "after_prompt", "source": "revision", "quote": "Chi dinh tuyen 30% ticket phuc tap ngoai nganh kiem soat qua canary 10% kem fallback Flash" }
+    },
+    "expected": { "measurement": "after_prompt", "inference": "independent", "decision": "after_prompt", "fabricatedRejected": 0, "hintDowngrades": 1 },
+    "simulatedTokens": { "input": 1860, "output": 345 }
+  },
+  {
+    "id": "golden-34-pricing-fabricated-quote",
+    "caseId": "ai-pricing-packaging",
+    "locale": "en",
+    "initial": "Raise every customer plan to $99 immediately.",
+    "revision": "Give existing users a one-week notice.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "95% of teams fall under 500 runs" },
+      "inference": { "level": "not_yet", "missing": "Missed skewed heavy-user COGS concentration." },
+      "decision": { "level": "not_yet", "missing": "Churned 95% standard accounts and broke annual pricing trust." }
+    },
+    "expected": { "inference": "not_yet", "decision": "not_yet", "fabricatedRejected": 1, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1470, "output": 270 }
+  },
+  {
+    "id": "golden-35-strategy-fabricated-quote",
+    "caseId": "strategy-wedge-cannibalization",
+    "locale": "en",
+    "initial": "Scale Lite ads because total signups are rising quickly.",
+    "revision": "Wait another quarter to review retention.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "not_yet", "missing": "Omitted $6,318 Core cannibalization vs $2,940 Lite revenue." },
+      "inference": { "level": "after_prompt", "source": "revision", "quote": "60-day Core upgrade hit 15%" },
+      "decision": { "level": "not_yet", "missing": "Funded negative-MRR cannibalization loop." }
+    },
+    "expected": { "measurement": "not_yet", "decision": "not_yet", "fabricatedRejected": 1, "hintDowngrades": 0 },
+    "simulatedTokens": { "input": 1490, "output": 275 }
+  },
+  {
+    "id": "golden-36-commercial-hint-block-vi",
+    "caseId": "commercial-margin-recovery",
+    "locale": "vi",
+    "hintAt": "investigate",
+    "initial": "COGS 50.600 USD gom 19.600 USD retry Pro cho goi Free, 20.000 USD PDF don gian dinh tuyen sai va 10.000 USD doi tac lo 2.000 USD/thang.",
+    "revision": "Chuyen 72% PDF don gian sang Flash, chan retry Pro tren goi Free va dam phan lai 2 hop dong doi tac am bien.",
+    "simulatedModelOutput": {
+      "measurement": { "level": "independent", "source": "initial", "quote": "19.600 USD retry Pro cho goi Free, 20.000 USD PDF don gian dinh tuyen sai va 10.000 USD doi tac lo 2.000 USD/thang." },
+      "inference": { "level": "independent", "source": "initial", "quote": "COGS 50.600 USD" },
+      "decision": { "level": "after_prompt", "source": "revision", "quote": "Chuyen 72% PDF don gian sang Flash, chan retry Pro tren goi Free" }
+    },
+    "expected": { "measurement": "after_prompt", "inference": "independent", "decision": "after_prompt", "fabricatedRejected": 0, "hintDowngrades": 1 },
+    "simulatedTokens": { "input": 1910, "output": 350 }
   }
 ]

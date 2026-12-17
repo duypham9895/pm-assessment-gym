@@ -187,7 +187,7 @@ npm run validate:questions
 npm run validate:i18n
 ```
 
-Checks topic coverage, question structure, `0` weak-distractor warnings, and correct-answer letter balance (`validate:questions`), 121/121 Vietnamese MCQ translation parity, 9/9 Vietnamese Case Interview catalog parity, numeric consistency, and anti-translationese guards (`validate:i18n`), plus the offline 24-case AI rubric guardrail suite (`eval:cases`). Also run `npm run telemetry:report -- --json` to inspect Gate 1 telemetry scorecards without exposing raw rows. When the total count is not divisible by five, exact answer-letter balance is impossible, so the importer keeps letters within one of the expected count.
+Checks topic coverage, question structure, `0` weak-distractor warnings, and correct-answer letter balance (`validate:questions`), 121/121 Vietnamese MCQ translation parity, 9/9 Vietnamese Case Interview catalog parity, numeric consistency, and anti-translationese guards (`validate:i18n`), plus the offline 36-case (`4 x 9` bilingual) AI rubric guardrail suite (`eval:cases`). Also run `npm run telemetry:report -- --json` to inspect Gate 1 telemetry scorecards without exposing raw rows. When the total count is not divisible by five, exact answer-letter balance is impossible, so the importer keeps letters within one of the expected count.
 
 ## Project structure
 
@@ -212,11 +212,11 @@ Checks topic coverage, question structure, `0` weak-distractor warnings, and cor
 - `src/telemetry.ts` — browser telemetry helper managing anonymous tab-scoped IDs in `sessionStorage` (`pm-bench:anon-session:v1`).
 - `src/DiscoveryPulsePanel.tsx` — bilingual post-run discovery survey and `Interview Sprint Pass` pilot preview panel.
 - `src/cases/` — Case Interview domain types, reference math, authored 9-case catalog, AI evaluator prompt/guardrail helpers (`aiEvaluator.ts`), deterministic reducer, tab-scoped `sessionStorage` recovery, scoped styles (`cases.css`), and library/workspace/review views.
-- `scripts/eval-case-grader.mjs` & `docs/evals/golden-case-responses.json` — offline (`$0`) and gated live golden evaluation suite for rubric alignment, quote verification, hint caps, and simulated cost bounds.
-- `docs/strategy/unit-economics-and-sql-playbook.md` & `docs/discovery/discovery-protocol.md` — SQL gate queries, Sprint Pass pricing economics, and structured user discovery interview guides.
+- `scripts/eval-case-grader.mjs` & `docs/evals/golden-case-responses.json` — offline (`$0`) and gated live 36-case (`4 x 9` bilingual) golden evaluation suite for rubric alignment, quote verification, hint caps, and simulated cost bounds.
+- `docs/strategy/pm-bench-case-study.md`, `docs/strategy/unit-economics-and-sql-playbook.md`, & `docs/discovery/discovery-protocol.md` — Senior/AI PM portfolio case study, SQL gate queries, Sprint Pass pricing economics, and structured user discovery interview guides.
 - `src/i18n/` — bilingual (`EN ⇄ VI`) locale state (`LocaleContext.tsx`), language toggle (`LanguageToggle.tsx`), locale formatting (`format.ts`), UI & share-report localization (`ui.ts`), Vietnamese frameworks (`frameworks.vi.ts`), Vietnamese Cases (`cases.vi.ts`), and sharded 121-question Vietnamese translations (`questions.vi.ts`).
 - `docs/ROADMAP.md` — gated Now/Next/Later roadmap linking the live GitHub Projects v2 Roadmap and Milestones `M1`–`M3`.
-- `public/favicon.svg` and `public/pmbench-logo.svg` — PM Bench Slash Stamp browser/app identity assets.
+- `public/` — Slash Stamp icons (`favicon.svg`, `pmbench-logo.svg`, `apple-touch-icon.png`), Open Graph preview (`og-card.png`, `og-card.svg`), `robots.txt`, `sitemap.xml`, and `llms.txt`.
 - `vercel.json` — SPA rewrite so direct route paths serve the Vite bundle on Vercel.
 - `AGENTS.md` — Codex project memory and repository working instructions.
 

@@ -1,0 +1,24 @@
+# PM Bench
+
+> Timed PM analytical assessment practice and guided incomplete-evidence case interview drills (`EN` / `VI`), free and login-free at `https://pmbench.duypham.me`.
+
+## Core Assessment Loop
+- **Home (`https://pmbench.duypham.me/`):** Launch a 21-question, 30-minute Senior PM-style Full Mock (`4/3/4/3/4/3` weighting across 6 topics) or targeted 10-question Topic Drills in either Exam mode (feedback after submit) or Practice mode (immediate explanation and answer lock).
+- **Analytical Topics (`121` bilingual MCQs):** Product Analytics, Data Literacy, Chart Interpretation, Inductive Reasoning, Data Interpretation, and A/B Testing.
+- **Quick-Reference Frameworks (`https://pmbench.duypham.me/frameworks`):** Compact metric, experimentation, and case-decision checklists.
+
+## Guided Case Interviews (`https://pmbench.duypham.me/case-interview`)
+Nine multi-constraint bilingual PM cases with gated evidence discovery, challenge/revision steps, and rubric self-review (`Measurement`, `Inference`, `Decision`):
+1. `/case-interview/checkout-mix` — Payment conversion mix-shift analysis
+2. `/case-interview/payment-retry` — Order-level vs attempt-level retry denominator trap
+3. `/case-interview/duplicate-charge` — Severity containment and refund exposure triage
+4. `/case-interview/discovery-signal-trap` — Biased enterprise survey vs onboarding funnel drop
+5. `/case-interview/roadmap-binding-constraint` — 8-week engineering capacity allocation and cutlists
+6. `/case-interview/ai-eval-launch-gate` — Segment hallucination slices, p95 latency, and seat COGS routing
+7. `/case-interview/ai-pricing-packaging` — Power-account COGS shock, tier packaging, and caching
+8. `/case-interview/strategy-wedge-cannibalization` — Self-serve freemium/Lite vs Core pipeline net MRR impact
+9. `/case-interview/commercial-margin-recovery` — SaaS AI gross margin decomposition and tier profitability
+
+## Indexing Policy
+- Public static routes (`/`, `/case-interview`, `/case-interview/*`, `/frameworks`) are crawlable.
+- Session result routes (`/results/*`), private shared review links (`/shared-review/*`), and API routes (`/api/*`) are disallowed/non-indexed.

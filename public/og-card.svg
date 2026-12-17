@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">PM Bench — Timed PM Analytical Mocks &amp; Guided Case Drills</title>
+  <desc id="desc">21-question Senior PM mock, 121 bilingual MCQs across 6 analytical topics, and 9 incomplete-evidence case interviews.</desc>
+  <rect width="1200" height="630" fill="#f4f7f8"/>
+  <rect x="0" y="0" width="16" height="630" fill="#0f6b6e"/>
+  <rect x="48" y="46" width="1104" height="538" rx="14" fill="#ffffff" stroke="#d5dfe6" stroke-width="2"/>
+
+  <!-- Slash Stamp -->
+  <rect x="92" y="88" width="132" height="86" rx="10" fill="#ffffff" stroke="#0b1724" stroke-width="3"/>
+  <text x="108" y="124" fill="#0b1724" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="800">PM /</text>
+  <line x1="108" y1="138" x2="202" y2="138" stroke="#0f6b6e" stroke-width="5" stroke-linecap="round"/>
+  <text x="108" y="159" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="800" letter-spacing="1.5">BENCH</text>
+
+  <!-- Main Heading & Subcopy -->
+  <text x="92" y="246" fill="#0b1724" font-family="Inter, Arial, sans-serif" font-size="42" font-weight="800">Timed PM Analytical Mocks</text>
+  <text x="92" y="298" fill="#0b1724" font-family="Inter, Arial, sans-serif" font-size="42" font-weight="800">&amp; Guided Case Drills</text>
+  <text x="92" y="358" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="500">21-question Senior PM mock · 121 bilingual MCQs</text>
+  <text x="92" y="390" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="500">9 incomplete-evidence cases across analytics &amp; AI</text>
+
+  <!-- Bottom Meta -->
+  <line x1="92" y1="490" x2="640" y2="490" stroke="#d5dfe6" stroke-width="2"/>
+  <text x="92" y="528" fill="#0f6b6e" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700">pmbench.duypham.me</text>
+  <text x="292" y="528" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="500">· Free, login-free practice (EN / VI)</text>
+
+  <!-- Right Benchmark Summary Card -->
+  <rect x="680" y="98" width="428" height="430" rx="12" fill="#f8fafb" stroke="#d5dfe6" stroke-width="2"/>
+  <text x="706" y="134" fill="#0f6b6e" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800" letter-spacing="1.2">PRACTICE MODES</text>
+  <text x="1082" y="134" text-anchor="end" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700">6 TOPICS</text>
+  <line x1="680" y1="152" x2="1108" y2="152" stroke="#d5dfe6" stroke-width="1.5"/>
+
+  <rect x="702" y="172" width="384" height="100" rx="8" fill="#ffffff" stroke="#d5dfe6" stroke-width="1.5"/>
+  <text x="722" y="212" fill="#0b1724" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700">21-Q Full Mock</text>
+  <text x="722" y="242" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="500">Weighted 4/3/4/3/4/3 · Practice &amp; Exam</text>
+  <text x="1064" y="226" text-anchor="end" fill="#0f6b6e" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="800">30m</text>
+
+  <rect x="702" y="288" width="384" height="100" rx="8" fill="#ffffff" stroke="#d5dfe6" stroke-width="1.5"/>
+  <text x="722" y="328" fill="#0b1724" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700">Case Interviews</text>
+  <text x="722" y="358" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="500">Payments, Discovery, AI Evals, Pricing</text>
+  <text x="1064" y="342" text-anchor="end" fill="#0f6b6e" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="800">9</text>
+
+  <rect x="702" y="404" width="384" height="100" rx="8" fill="#ffffff" stroke="#d5dfe6" stroke-width="1.5"/>
+  <text x="722" y="444" fill="#0b1724" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700">Frameworks &amp; Drill</text>
+  <text x="722" y="474" fill="#536273" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="500">Weakest-topic diagnosis · No account</text>
+  <text x="1064" y="458" text-anchor="end" fill="#0f6b6e" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="800">EN / VI</text>
+</svg>

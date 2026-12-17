@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /shared-review
+Disallow: /results
+Disallow: /api/
+
+Sitemap: https://pmbench.duypham.me/sitemap.xml
