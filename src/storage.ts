@@ -4,7 +4,18 @@ const ATTEMPTS_KEY = "pm-assessment-attempts-v1";
 const ACTIVE_SESSION_KEY = "pm-assessment-active-session-v1";
 const KEYBOARD_TIP_KEY = "pm-assessment-keyboard-tip-dismissed-v1";
 const SHORTCUT_MODE_KEY = "pm-assessment-shortcuts-enabled-v1";
+const HOSTED_SHARES_KEY = "pm-bench:hosted-shares:v1";
 const MAX_ATTEMPTS = 5;
+const MAX_HOSTED_SHARES = 5;
+
+export type HostedShareReceipt = {
+  shareId: string;
+  url: string;
+  expiresAt: string;
+  deleteToken: string;
+  detailPreset: "safe_summary" | "senior_brief";
+  createdAt: string;
+};
 
 function isChoiceId(value: unknown): value is ChoiceId {
   return value === "A" || value === "B" || value === "C" || value === "D" || value === "E";
@@ -142,4 +153,51 @@ export function loadShortcutModeEnabled(): boolean {
 export function saveShortcutModeEnabled(value: boolean): void {
   if (typeof localStorage === "undefined") return;
   localStorage.setItem(SHORTCUT_MODE_KEY, String(value));
+}
+
+function isHostedShareReceipt(value: unknown): value is HostedShareReceipt {
+  return (
+    isRecord(value) &&
+    typeof value.shareId === "string" &&
+    typeof value.url === "string" &&
+    typeof value.expiresAt === "string" &&
+    typeof value.deleteToken === "string" &&
+    (value.detailPreset === "safe_summary" || value.detailPreset === "senior_brief") &&
+    typeof value.createdAt === "string"
+  );
+}
+
+export function loadHostedShareReceipts(): HostedShareReceipt[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(HOSTED_SHARES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isHostedShareReceipt) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHostedShareReceipt(receipt: HostedShareReceipt): HostedShareReceipt[] {
+  const next = [
+    receipt,
+    ...loadHostedShareReceipts().filter((item) => item.shareId !== receipt.shareId),
+  ].slice(0, MAX_HOSTED_SHARES);
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem(HOSTED_SHARES_KEY, JSON.stringify(next));
+  }
+  return next;
+}
+
+export function findHostedShareReceipt(shareId: string): HostedShareReceipt | undefined {
+  return loadHostedShareReceipts().find((item) => item.shareId === shareId);
+}
+
+export function removeHostedShareReceipt(shareId: string): HostedShareReceipt[] {
+  const next = loadHostedShareReceipts().filter((item) => item.shareId !== shareId);
+  if (typeof localStorage !== "undefined") {
+    localStorage.setItem(HOSTED_SHARES_KEY, JSON.stringify(next));
+  }
+  return next;
 }

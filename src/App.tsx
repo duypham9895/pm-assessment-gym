@@ -1,5 +1,5 @@
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import "./cases/cases.css";
 import { APP_NAME } from "./branding";
 import { getCaseSpec } from "./cases/catalog";
@@ -9,7 +9,11 @@ import { useCaseInterview } from "./cases/useCaseInterview";
 import { type CaseId, type CaseRun } from "./cases/types";
 import { DiscoveryPulsePanel } from "./DiscoveryPulsePanel";
 import { getCaseCopy, getLocalizedCaseSpec } from "./i18n/cases.vi";
-import { formatLocaleDuration, formatLocaleShortDate } from "./i18n/format";
+import {
+  formatLocaleDateTime,
+  formatLocaleDuration,
+  formatLocaleShortDate,
+} from "./i18n/format";
 import { getFrameworksMarkdown } from "./i18n/frameworks.vi";
 import { LanguageToggle } from "./i18n/LanguageToggle";
 import { loadLocale, LocaleContext, saveLocale, useLocale } from "./i18n/LocaleContext";
@@ -74,14 +78,18 @@ import {
 import {
   clearActiveSessionSnapshot,
   findAttemptById,
+  findHostedShareReceipt,
   loadActiveSessionSnapshot,
   loadAttempts,
   loadKeyboardTipDismissed,
   loadShortcutModeEnabled,
+  removeHostedShareReceipt,
   saveActiveSessionSnapshot,
   saveAttempt,
+  saveHostedShareReceipt,
   saveKeyboardTipDismissed,
   saveShortcutModeEnabled,
+  type HostedShareReceipt,
 } from "./storage";
 import { trackTelemetry } from "./telemetry";
 import type {
@@ -501,6 +509,29 @@ export default function App() {
   useEffect(() => {
     document.title = titleForRoute(routeInfo.route, locale);
   }, [locale, routeInfo.route]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const existing = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (view === "sharedReview") {
+      if (existing) {
+        existing.content = "noindex, nofollow";
+        return () => {
+          existing.remove();
+        };
+      }
+      const meta = document.createElement("meta");
+      meta.name = "robots";
+      meta.content = "noindex, nofollow";
+      document.head.appendChild(meta);
+      return () => {
+        meta.remove();
+      };
+    }
+    if (existing) {
+      existing.remove();
+    }
+  }, [view]);
 
   const localeValue = useMemo(() => ({ locale, setLocale }), [locale]);
 
@@ -1148,6 +1179,9 @@ export default function App() {
 
       {view === "sharedReview" && (
         <SharedReviewView
+          shareId={
+            routeInfo.route.kind === "sharedReview" ? routeInfo.route.shareId : undefined
+          }
           themeToggle={headerControls}
           onBack={() => navigateToRoute({ kind: "home" })}
         />
@@ -2473,6 +2507,16 @@ function ShareReviewDialog({
   const [detailPreset, setDetailPreset] = useState<ShareDetailPreset>("safe_summary");
   const [isContextOpen, setIsContextOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
+  const [ttlDays, setTtlDays] = useState<7 | 14>(14);
+  const [hostedConsent, setHostedConsent] = useState(false);
+  const [hostedLoading, setHostedLoading] = useState(false);
+  const [hostedRevoking, setHostedRevoking] = useState(false);
+  const [hostedReceipt, setHostedReceipt] = useState<HostedShareReceipt | null>(null);
+  const [hostedStatus, setHostedStatus] = useState("");
+  const [hostedIsError, setHostedIsError] = useState(false);
+  const ttlSelectId = useId();
+  const consentCheckboxId = useId();
+  const hostedUrlInputId = useId();
   const prevLocaleRef = useRef(locale);
 
   useEffect(() => {
@@ -2492,7 +2536,7 @@ function ShareReviewDialog({
     copyButtonRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const markdownPreview = useMemo(() => {
+  const currentPacket = useMemo(() => {
     const context: ShareCandidateContext = {
       identityMode,
       displayLabel,
@@ -2505,7 +2549,7 @@ function ShareReviewDialog({
       seniorQuestion,
     };
 
-    const packet = buildShareReviewPacket({
+    return buildShareReviewPacket({
       attempt,
       questions,
       reviews,
@@ -2513,8 +2557,6 @@ function ShareReviewDialog({
       options: { detailPreset },
       locale,
     });
-
-    return renderShareReviewMarkdown(packet, locale);
   }, [
     attempt,
     deadline,
@@ -2531,6 +2573,142 @@ function ShareReviewDialog({
     targetRoleOrAssessment,
     testConditions,
   ]);
+
+  const markdownPreview = useMemo(
+    () => renderShareReviewMarkdown(currentPacket, locale),
+    [currentPacket, locale]
+  );
+
+  const handleDetailPresetChange = (nextPreset: ShareDetailPreset) => {
+    if (nextPreset === detailPreset) return;
+    setDetailPreset(nextPreset);
+    setHostedConsent(false);
+    setHostedStatus("");
+    setHostedIsError(false);
+  };
+
+  const handleCreateHostedLink = async () => {
+    if (!hostedConsent || hostedLoading) return;
+    setHostedLoading(true);
+    setHostedStatus("");
+    setHostedIsError(false);
+    try {
+      const response = await fetch("/api/share-packets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          packet: currentPacket,
+          consentAccepted: true,
+          seniorBriefDetailConsent: detailPreset === "senior_brief" ? hostedConsent : false,
+          ttlDays,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        shareId?: string;
+        deleteToken?: string;
+        url?: string;
+        expiresAt?: string;
+        createdAt?: string;
+        detailPreset?: "safe_summary" | "senior_brief";
+      };
+
+      if (response.status === 503 && data.code === "storage_unavailable") {
+        setHostedStatus(ui.hostedShare.unavailableStatus);
+        setHostedIsError(false);
+        return;
+      }
+
+      if (
+        !response.ok ||
+        !data.ok ||
+        !data.shareId ||
+        !data.deleteToken ||
+        !data.url ||
+        !data.expiresAt ||
+        !data.createdAt
+      ) {
+        setHostedStatus(ui.hostedShare.createErrorStatus);
+        setHostedIsError(true);
+        return;
+      }
+
+      const receipt: HostedShareReceipt = {
+        shareId: data.shareId,
+        deleteToken: data.deleteToken,
+        url: data.url,
+        expiresAt: data.expiresAt,
+        createdAt: data.createdAt,
+        detailPreset: data.detailPreset ?? detailPreset,
+      };
+      saveHostedShareReceipt(receipt);
+      setHostedReceipt(receipt);
+      trackTelemetry({
+        eventName: "share_link_create",
+        surface: "shared_review",
+        locale,
+        properties: { mode: attempt.mode, detailPreset: receipt.detailPreset },
+      });
+    } catch {
+      setHostedStatus(ui.hostedShare.createErrorStatus);
+      setHostedIsError(true);
+    } finally {
+      setHostedLoading(false);
+    }
+  };
+
+  const handleCopyHostedLink = async () => {
+    if (!hostedReceipt?.url) return;
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(hostedReceipt.url);
+      setHostedStatus(ui.hostedShare.copiedLink);
+      setHostedIsError(false);
+    } catch {
+      setHostedStatus(ui.copyFailed);
+      setHostedIsError(true);
+    }
+  };
+
+  const handleRevokeHostedLink = async () => {
+    if (!hostedReceipt || hostedRevoking) return;
+    setHostedRevoking(true);
+    setHostedStatus("");
+    setHostedIsError(false);
+    try {
+      const response = await fetch(
+        `/api/share-packets/${encodeURIComponent(hostedReceipt.shareId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${hostedReceipt.deleteToken}`,
+          },
+        }
+      );
+      if (!response.ok) {
+        setHostedStatus(ui.hostedShare.revokeErrorStatus);
+        setHostedIsError(true);
+        return;
+      }
+      removeHostedShareReceipt(hostedReceipt.shareId);
+      setHostedReceipt(null);
+      setHostedStatus(ui.hostedShare.revokedStatus);
+      setHostedIsError(false);
+      trackTelemetry({
+        eventName: "share_link_revoke",
+        surface: "shared_review",
+        locale,
+      });
+    } catch {
+      setHostedStatus(ui.hostedShare.revokeErrorStatus);
+      setHostedIsError(true);
+    } finally {
+      setHostedRevoking(false);
+    }
+  };
 
   const handleCopy = async () => {
     if (!markdownPreview) return;
@@ -2594,7 +2772,7 @@ function ShareReviewDialog({
             type="button"
             className={detailPreset === "safe_summary" ? "active" : ""}
             aria-pressed={detailPreset === "safe_summary"}
-            onClick={() => setDetailPreset("safe_summary")}
+            onClick={() => handleDetailPresetChange("safe_summary")}
           >
             {ui.safeSummary}
           </button>
@@ -2602,13 +2780,105 @@ function ShareReviewDialog({
             type="button"
             className={detailPreset === "senior_brief" ? "active" : ""}
             aria-pressed={detailPreset === "senior_brief"}
-            onClick={() => setDetailPreset("senior_brief")}
+            onClick={() => handleDetailPresetChange("senior_brief")}
           >
             {ui.seniorBrief}
           </button>
         </div>
         <p>{ui.detailPresetHelp}</p>
       </div>
+
+      <section className="share-hosted-card" aria-label={ui.hostedShare.sectionTitle}>
+        <div className="share-hosted-head">
+          <div>
+            <strong>{ui.hostedShare.sectionTitle}</strong>
+            <p>{ui.hostedShare.sectionSub}</p>
+          </div>
+          <div className="share-hosted-ttl">
+            <label className="control-label" htmlFor={ttlSelectId}>
+              {ui.hostedShare.ttlLabel}
+            </label>
+            <select
+              id={ttlSelectId}
+              value={ttlDays}
+              onChange={(event) => setTtlDays(Number(event.target.value) === 7 ? 7 : 14)}
+            >
+              <option value={14}>{ui.hostedShare.ttl14}</option>
+              <option value={7}>{ui.hostedShare.ttl7}</option>
+            </select>
+          </div>
+        </div>
+
+        <label className="share-consent-row" htmlFor={consentCheckboxId}>
+          <input
+            id={consentCheckboxId}
+            type="checkbox"
+            checked={hostedConsent}
+            onChange={(event) => setHostedConsent(event.target.checked)}
+          />
+          <span>
+            {detailPreset === "senior_brief"
+              ? ui.hostedShare.consentSeniorBrief
+              : ui.hostedShare.consentSafe}
+          </span>
+        </label>
+
+        <div className="share-hosted-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={!hostedConsent || hostedLoading}
+            onClick={handleCreateHostedLink}
+          >
+            {hostedLoading ? ui.hostedShare.creatingButton : ui.hostedShare.createButton}
+          </button>
+        </div>
+
+        {hostedReceipt && (
+          <div className="share-hosted-created">
+            <label className="control-label" htmlFor={hostedUrlInputId}>
+              {ui.hostedShare.createdUrlLabel}
+            </label>
+            <div className="share-hosted-link-row">
+              <input
+                id={hostedUrlInputId}
+                type="text"
+                readOnly
+                value={hostedReceipt.url}
+              />
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={handleCopyHostedLink}
+              >
+                {ui.hostedShare.copyLinkButton}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={hostedRevoking}
+                onClick={handleRevokeHostedLink}
+              >
+                {hostedRevoking ? ui.hostedShare.revokingButton : ui.hostedShare.revokeButton}
+              </button>
+            </div>
+            <p className="share-hosted-expiry">
+              {ui.hostedShare.expiresPrefix}:{" "}
+              {formatLocaleDateTime(hostedReceipt.expiresAt, locale)}
+            </p>
+          </div>
+        )}
+
+        {hostedStatus && (
+          <p
+            className={`share-hosted-status${hostedIsError ? " share-hosted-status--error" : ""}`}
+            role="status"
+            aria-live="polite"
+          >
+            {hostedStatus}
+          </p>
+        )}
+      </section>
 
       <div className="share-context-toggle">
         <div>
@@ -2823,9 +3093,11 @@ function CalibrationReviewCard({ review }: { review: QuestionReview }) {
 }
 
 function SharedReviewView({
+  shareId,
   themeToggle,
   onBack,
 }: {
+  shareId?: string;
   themeToggle: ReactNode;
   onBack: () => void;
 }) {
@@ -2834,6 +3106,86 @@ function SharedReviewView({
   const [rawPacket, setRawPacket] = useState("");
   const [packet, setPacket] = useState<ShareReviewPacket | null>(null);
   const [hasParseError, setHasParseError] = useState(false);
+  const [hostedState, setHostedState] = useState<"idle" | "loading" | "loaded" | "unavailable">(
+    shareId ? "loading" : "idle"
+  );
+  const [hostedExpiresAt, setHostedExpiresAt] = useState<string>("");
+  const [creatorReceipt, setCreatorReceipt] = useState<HostedShareReceipt | null>(null);
+  const [revokingHosted, setRevokingHosted] = useState(false);
+  const [revokeError, setRevokeError] = useState("");
+
+  useEffect(() => {
+    if (!shareId) {
+      setHostedState("idle");
+      setHostedExpiresAt("");
+      setCreatorReceipt(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setHostedState("loading");
+    setRevokeError("");
+    setPacket(null);
+
+    void fetch(`/api/share-packets/${encodeURIComponent(shareId)}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const data = (await response.json().catch(() => ({}))) as {
+          ok?: boolean;
+          expiresAt?: string;
+          packet?: ShareReviewPacket;
+        };
+        if (controller.signal.aborted) return;
+        if (!response.ok || !data.ok || !data.packet) {
+          setHostedState("unavailable");
+          setPacket(null);
+          return;
+        }
+        setPacket(data.packet);
+        setHostedExpiresAt(data.expiresAt ?? "");
+        setCreatorReceipt(findHostedShareReceipt(shareId) ?? null);
+        setHostedState("loaded");
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setHostedState("unavailable");
+        setPacket(null);
+      });
+
+    return () => controller.abort();
+  }, [shareId]);
+
+  const handleRevokeActiveHostedLink = async () => {
+    if (!shareId || !creatorReceipt || revokingHosted) return;
+    setRevokingHosted(true);
+    setRevokeError("");
+    try {
+      const response = await fetch(`/api/share-packets/${encodeURIComponent(shareId)}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${creatorReceipt.deleteToken}`,
+        },
+      });
+      if (!response.ok) {
+        setRevokeError(ui.hostedShare.revokeErrorStatus);
+        return;
+      }
+      removeHostedShareReceipt(shareId);
+      setCreatorReceipt(null);
+      setPacket(null);
+      setHostedState("unavailable");
+      trackTelemetry({
+        eventName: "share_link_revoke",
+        surface: "shared_review",
+        locale,
+      });
+    } catch {
+      setRevokeError(ui.hostedShare.revokeErrorStatus);
+    } finally {
+      setRevokingHosted(false);
+    }
+  };
 
   const renderPacket = () => {
     const parsed = parseShareReviewPacketText(rawPacket);
@@ -2843,6 +3195,7 @@ function SharedReviewView({
       return;
     }
 
+    setHostedState("idle");
     setPacket(parsed.packet);
     setHasParseError(false);
   };
@@ -2861,6 +3214,39 @@ function SharedReviewView({
           </button>
         </div>
       </header>
+
+      {hostedState === "loading" && (
+        <section className="panel hosted-share-banner" role="status" aria-live="polite">
+          <p>{ui.hostedShare.loadingBanner}</p>
+        </section>
+      )}
+
+      {hostedState === "unavailable" && (
+        <section className="panel hosted-share-banner" role="status" aria-live="polite">
+          <p>{ui.hostedShare.unavailableBanner}</p>
+        </section>
+      )}
+
+      {hostedState === "loaded" && hostedExpiresAt && (
+        <section className="panel hosted-share-banner hosted-share-banner--active">
+          <p>{ui.hostedShare.activeBanner(formatLocaleDateTime(hostedExpiresAt, locale))}</p>
+          {creatorReceipt && (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              disabled={revokingHosted}
+              onClick={handleRevokeActiveHostedLink}
+            >
+              {revokingHosted ? ui.hostedShare.revokingButton : ui.hostedShare.revokeButton}
+            </button>
+          )}
+          {revokeError && (
+            <p className="import-error" role="alert">
+              {revokeError}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="panel shared-review-input">
         <label className="control-block">

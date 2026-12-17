@@ -1,7 +1,7 @@
 # Hosted Private Share Links Follow-Up PRD
 
 Date: 2026-05-25
-Status: Future option, blocked until a backend/storage pattern is approved
+Status: Implemented (2026-12-17) on `/api/share-packets` and `/shared-review/:shareId` with dual-store Neon Postgres / Private Vercel Blob persistence
 Owner: PM Assessment Gym
 
 ## Context

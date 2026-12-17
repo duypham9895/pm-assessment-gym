@@ -1241,4 +1241,120 @@ describe("shared results review", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(/could not be read/i);
   });
+
+  it("enforces explicit consent before creating a private share link, resets on preset change, and loads/revokes /shared-review/:shareId with noindex", async () => {
+    const user = userEvent.setup();
+    const attempt = createShareAttempt();
+    const qs = attempt.questionIds.map((id) => QUESTIONS.find((q) => q.id === id)!) as Question[];
+    const hostedPacket = buildShareReviewPacket({
+      attempt,
+      questions: qs,
+      reviews: qs.map((q) => ({
+        questionId: q.id,
+        topic: q.topic,
+        prompt: q.prompt,
+        chosenChoiceId: attempt.answers[q.id]?.choiceId,
+        confidence: attempt.answers[q.id]?.confidence,
+        correctChoiceId: q.correctChoiceId,
+        isCorrect: attempt.answers[q.id]?.choiceId === q.correctChoiceId,
+        explanation: q.explanation,
+        conceptTags: q.conceptTags,
+      })),
+      context: shareContext(),
+      options: { detailPreset: "safe_summary" },
+      createdAt: "2026-12-17T02:00:00.000Z",
+    });
+
+    const shareId = "AbCdEfGhIjKlMnOpQrStUvWx";
+    const deleteToken = "DelTok_0123456789abcdefghij";
+    let revoked = false;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (url === "/api/share-packets" && method === "POST") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            shareId,
+            deleteToken,
+            url: `https://pmbench.duypham.me/shared-review/${shareId}`,
+            createdAt: "2026-12-17T02:00:00.000Z",
+            expiresAt: "2026-12-31T02:00:00.000Z",
+            detailPreset: "safe_summary",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url === `/api/share-packets/${shareId}` && method === "GET") {
+        if (revoked) {
+          return new Response(JSON.stringify({ ok: false, code: "packet_unavailable" }), {
+            status: 404,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            shareId,
+            createdAt: "2026-12-17T02:00:00.000Z",
+            expiresAt: "2026-12-31T02:00:00.000Z",
+            detailPreset: "safe_summary",
+            packet: hostedPacket,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url === `/api/share-packets/${shareId}` && method === "DELETE") {
+        revoked = true;
+        return new Response(JSON.stringify({ ok: true, revoked: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, stored: false }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    saveAttempt(attempt);
+    const resultView = renderAt("/results/attempt-share");
+    await user.click(screen.getByRole("button", { name: "Share for review" }));
+
+    const createBtn = screen.getByRole("button", { name: "Create private link" });
+    expect(createBtn).toBeDisabled();
+
+    const consentCheckbox = screen.getByRole("checkbox");
+    await user.click(consentCheckbox);
+    expect(consentCheckbox).toBeChecked();
+    expect(createBtn).toBeEnabled();
+
+    // Switching Safe Summary -> Senior Brief must reset consent to unchecked
+    await user.click(screen.getByRole("button", { name: "Senior Brief" }));
+    expect(consentCheckbox).not.toBeChecked();
+    expect(createBtn).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Safe Summary" }));
+    await user.click(consentCheckbox);
+    await user.click(createBtn);
+
+    expect(screen.getByLabelText("Private review link")).toHaveValue(
+      `https://pmbench.duypham.me/shared-review/${shareId}`
+    );
+    resultView.unmount();
+
+    // Open hosted /shared-review/:shareId directly and verify noindex + creator revoke
+    const sharedView = renderAt(`/shared-review/${shareId}`);
+    expect(await screen.findByText("Senior PM analytical screen")).toBeInTheDocument();
+    const robotsMeta = document.querySelector('meta[name="robots"]');
+    expect(robotsMeta?.getAttribute("content")).toBe("noindex, nofollow");
+
+    await user.click(screen.getByRole("button", { name: "Revoke link" }));
+    expect(
+      await screen.findByText(/This private review link is unavailable, expired, or was revoked/i)
+    ).toBeInTheDocument();
+    sharedView.unmount();
+    expect(document.querySelector('meta[name="robots"]')).toBeNull();
+  });
 });
