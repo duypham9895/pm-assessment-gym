@@ -1,4 +1,10 @@
-export const CASE_ORDER = ["checkout-mix", "payment-retry", "duplicate-charge"] as const;
+export const CASE_ORDER = [
+  "checkout-mix",
+  "payment-retry",
+  "duplicate-charge",
+  "discovery-signal-trap",
+  "roadmap-binding-constraint",
+] as const;
 
 export type CaseId = (typeof CASE_ORDER)[number];
 

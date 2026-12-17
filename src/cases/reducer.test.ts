@@ -15,11 +15,9 @@ import {
 } from "./reducer";
 import type { CaseId } from "./types";
 
-const CATALOG_VERSIONS: Record<CaseId, number> = {
-  "checkout-mix": 1,
-  "payment-retry": 1,
-  "duplicate-charge": 1,
-};
+const CATALOG_VERSIONS = Object.fromEntries(
+  CASE_SPECS.map((spec) => [spec.id, spec.version])
+) as Record<CaseId, number>;
 
 describe("case interview reducer & scoring contract (T03, T04, T06)", () => {
   it("resolves every stance to an authored challenge and routes retry/expand conditionally (T03)", () => {
@@ -320,12 +318,14 @@ describe("case interview reducer & scoring contract (T03, T04, T06)", () => {
     });
 
     const recCyclic = recommendNextCase({
-      currentCaseId: "duplicate-charge",
+      currentCaseId: "roadmap-binding-constraint",
       ratings: {},
       completedRuns: {
         "checkout-mix": [run],
         "payment-retry": [{ ...run, caseId: "payment-retry" }],
         "duplicate-charge": [{ ...run, caseId: "duplicate-charge" }],
+        "discovery-signal-trap": [{ ...run, caseId: "discovery-signal-trap" }],
+        "roadmap-binding-constraint": [{ ...run, caseId: "roadmap-binding-constraint" }],
       },
       catalogVersions: CATALOG_VERSIONS,
     });

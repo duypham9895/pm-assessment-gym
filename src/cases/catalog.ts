@@ -1,7 +1,9 @@
 import {
   deriveCheckoutMetrics,
+  deriveDiscoverySignalMetrics,
   deriveDuplicateChargeMetrics,
   deriveRetryMetrics,
+  deriveRoadmapConstraintMetrics,
   formatPair,
   formatPercent,
   formatPercentagePoints,
@@ -17,6 +19,8 @@ import type {
 const checkoutMetrics = deriveCheckoutMetrics();
 const retryMetrics = deriveRetryMetrics();
 const duplicateMetrics = deriveDuplicateChargeMetrics();
+const discoveryMetrics = deriveDiscoverySignalMetrics();
+const roadmapMetrics = deriveRoadmapConstraintMetrics();
 
 export const CASE_SPECS: readonly CaseSpec[] = [
   {
@@ -330,12 +334,265 @@ export const CASE_SPECS: readonly CaseSpec[] = [
     acceptableAlternatives:
       "Restrict exposure to a verified unaffected cohort only if isolation can be demonstrated. Do not assume such a cohort exists.",
   },
+  {
+    id: "discovery-signal-trap",
+    version: 1,
+    title: "Should we build Jira sync to fix trial conversion?",
+    difficulty: "medium",
+    skill: "customer discovery and evidence framing",
+    briefSummary:
+      "Trial-to-paid conversion fell from 24% to 18%. An exit survey shows 55% citing missing integrations, and Sales logged six enterprise Jira requests. Interrogate the funnel and survey bias before committing engineering quarters.",
+    promptParagraphs: [
+      "You own growth and onboarding for a B2B workflow tool. Over one quarter, overall trial-to-paid conversion dropped from 24% to 18%. A churned-trial exit survey shows 55% of respondents selecting 'Missing integrations', and Sales forwarded six enterprise prospect notes requesting two-way Jira sync. Engineering asks whether to dedicate Q1 to building Jira sync.",
+    ],
+    startingTable: {
+      headers: [
+        "Metric",
+        "Prior quarter",
+        "Current quarter",
+      ],
+      rows: [
+        [
+          "Trial-to-paid conversion",
+          `${formatPair([discoveryMetrics.priorQuarter.paid, discoveryMetrics.priorQuarter.trials])} (${formatPercent(discoveryMetrics.priorOverallPaidRate)})`,
+          `${formatPair([discoveryMetrics.currentQuarter.paid, discoveryMetrics.currentQuarter.trials])} (${formatPercent(discoveryMetrics.currentOverallPaidRate)})`,
+        ],
+        [
+          "Exit survey: missing integrations",
+          "Not collected",
+          `${formatPair([discoveryMetrics.exitSurvey.missingIntegrationsCount, discoveryMetrics.exitSurvey.respondents])} (${formatPercent(discoveryMetrics.surveyMissingIntegrationsShare)})`,
+        ],
+        [
+          "Enterprise sales requests logged",
+          "2 requests",
+          "6 requests (Jira sync)",
+        ],
+      ],
+    },
+    tableNote:
+      "These are fictional product figures. Only the summary table is visible until you request deeper evidence from Analytics, Support, or Sales.",
+    taskHeading: "Your turn · 5-minute guide",
+    taskQuestions: [
+      "Which evidence gaps could make the 55% exit-survey signal misleading?",
+      "What would you ask Analytics and Support to inspect before scoping a multi-month integration?",
+      "State your recommendation to Engineering and Sales, including the discovery check that would overturn it.",
+    ],
+    facts: [
+      {
+        id: "funnel",
+        question: "Where inside the trial funnel did conversion drop?",
+        response: `Day-1 workspace setup completion fell from ${discoveryMetrics.priorQuarter.activated} / ${discoveryMetrics.priorQuarter.trials} (${formatPercent(discoveryMetrics.priorActivationRate)}) to ${discoveryMetrics.currentQuarter.activated} / ${discoveryMetrics.currentQuarter.trials} (${formatPercent(discoveryMetrics.currentActivationRate)}). Among trials that completed setup, paid conversion actually edged up from ${formatPercent(discoveryMetrics.priorPaidGivenActivatedRate, 1)} to ${formatPercent(discoveryMetrics.currentPaidGivenActivatedRate, 1)}.`,
+      },
+      {
+        id: "survey_bias",
+        question: "Who received the exit survey and what options existed?",
+        response: `The survey went only to ${discoveryMetrics.exitSurvey.invitedUpmarket} upmarket trial admins who had already connected SSO. Only ${discoveryMetrics.exitSurvey.respondents} of ${discoveryMetrics.exitSurvey.churnedTrials} total churned trials (${formatPercent(discoveryMetrics.surveyResponseCoverageOfChurn, 1)}) responded, and 'Blocked during initial CSV or permission setup' was not an option.`,
+      },
+      {
+        id: "segment_mix",
+        question: "Did trial acquisition mix or onboarding steps change?",
+        response:
+          "Self-serve SMB trials rose after a new campaign, and two weeks into the quarter Engineering shipped a stricter workspace CSV-and-SSO permission gate at step 2 of setup without per-step drop-off alerts.",
+      },
+      {
+        id: "enterprise_deals",
+        question: "Did those six enterprise deals stall only on Jira sync?",
+        response:
+          "Four of the six prospects completed security review only after asking for webhook export; two have not run an active pilot team yet. None tested the new setup gate directly.",
+      },
+    ],
+    hint: "Separate setup activation from post-activation conversion, then check who was excluded from the 40 survey responses.",
+    stances: [
+      {
+        id: "build_jira",
+        label: "Commit Q1 to Jira two-way sync",
+        defaultChallengeId: "build_jira",
+      },
+      {
+        id: "fix_activation",
+        label: "Hold Jira sync and diagnose the setup drop first",
+        defaultChallengeId: "fix_activation",
+        whenAllFactsRevealed: {
+          factIds: ["funnel", "survey_bias", "enterprise_deals"],
+          challengeId: "fix_activation_verified",
+        },
+      },
+      {
+        id: "run_discovery",
+        label: "Run unbiased churn discovery before locking roadmap",
+        defaultChallengeId: "run_discovery",
+      },
+    ],
+    challenges: {
+      build_jira:
+        "Even if Jira sync ships on schedule, what happens to the 300 trials failing day-1 setup who never reach integration settings?",
+      fix_activation:
+        "Sales insists Jira sync costs us six enterprise deals if we wait. How do you test enterprise willingness-to-buy without starving the onboarding fix?",
+      fix_activation_verified:
+        "You separated setup failure from survey bias. How do you unblock onboarding quickly while validating whether enterprise buyers actually pay for Jira sync?",
+      run_discovery:
+        "Engineering already has three days idle before sprint planning. What exact behavioral cut and 5-customer interview protocol would you finish before sprint lock?",
+    },
+    transferQuestion:
+      "A B2B payments team sees NPS survey responses overwhelmingly ask for dark mode while support tickets pile up on reconciliation export timeouts. How do you prevent survey bias from hijacking the roadmap?",
+    transferAnchor:
+      "Check response coverage and sampling frame first, pair behavioral failure rates against non-respondent behavior, and test willingness-to-pay or workflow blockers before building requested polish.",
+    rubric: {
+      measurement:
+        "Activated-to-paid stability (34.3% -> 36%), setup drop (70% -> 50%), and 40/492 survey denominator",
+      inference:
+        "Sampling frame bias + feature requests != pain mechanism",
+      decision:
+        "Pause Jira commitment, fix/instrument setup gate, and run lightweight deal/webhook validation",
+    },
+    unsupportedLeap:
+      "Treating 22 responses from a biased 40-person upmarket survey (4.5% of all 492 churned trials) or 6 unvalidated sales notes as proof that Jira sync caused the 6-point conversion drop.",
+    reasoningSteps: [
+      `Overall trial-to-paid conversion dropped from ${formatPercent(discoveryMetrics.priorOverallPaidRate)} to ${formatPercent(discoveryMetrics.currentOverallPaidRate)} (${formatPercentagePoints(discoveryMetrics.overallPaidDeltaPp)}).`,
+      `Splitting the funnel shows setup activation fell from ${formatPercent(discoveryMetrics.priorActivationRate)} to ${formatPercent(discoveryMetrics.currentActivationRate)} (${formatPercentagePoints(discoveryMetrics.activationDeltaPp)}), whereas paid conversion among activated trials stayed healthy at ${formatPercent(discoveryMetrics.currentPaidGivenActivatedRate, 1)} vs ${formatPercent(discoveryMetrics.priorPaidGivenActivatedRate, 1)}.`,
+      `The 55% 'Missing integrations' figure covers only ${discoveryMetrics.exitSurvey.missingIntegrationsCount} of ${discoveryMetrics.exitSurvey.churnedTrials} total churned trials (${formatPercent(discoveryMetrics.missingIntegrationsShareOfAllChurn, 1)}) because the survey sampled upmarket SSO users and omitted setup friction options.`,
+      "Fixing the day-2 setup permission gate addresses the true causal bottleneck; enterprise Jira sync needs targeted deal validation (such as webhook export or a signed pilot commitment) before taking full quarterly capacity.",
+    ],
+    defensibleAnswer:
+      "Do not commit Q1 to two-way Jira sync yet. Funnel data shows activated accounts still convert at 36%, while day-1 setup fell 20 percentage points from 70% to 50%. The 55% exit-survey claim reflects only 22 upmarket respondents out of 492 churned trials and excluded setup failures. I would diagnose and fix the step-2 permission gate first, instrument per-step setup drop-off, interview unactivated churned trials, and test the six enterprise prospects with lightweight webhook export plus clear pilot criteria before scoping Jira sync.",
+    acceptableAlternatives:
+      "Running a 48-hour diagnostic and 8 non-respondent interviews before locking sprint scope is also defensible if Engineering pairs onboarding instrumentation immediately.",
+  },
+  {
+    id: "roadmap-binding-constraint",
+    version: 1,
+    title: "Which Q1 roadmap bets survive an 8-week ceiling?",
+    difficulty: "hard",
+    skill: "roadmap prioritization under constraints",
+    briefSummary:
+      "Your squad has 8 engineer-weeks in Q1 against 14 weeks of urgent demands: a card-network mandate carrying $45k/month penalties, a $120k ARR enterprise ERP renewal demand, and mid-market invoice churn. Slice scope and sequence under hard capacity.",
+    promptParagraphs: [
+      "You lead Product for a B2B billing platform entering Q1 with 8 total engineer-weeks of squad capacity. Three urgent requests total 14 engineer-weeks: (1) a card-network cryptogram mandate taking effect Week 6 with $45,000/month non-compliance fines, (2) a 6-week full ERP bi-directional sync requested for a $120,000 ARR enterprise renewal closing Week 8, and (3) a 4-week invoice reconciliation parser fix across 400 mid-market accounts.",
+    ],
+    startingTable: {
+      headers: [
+        "Candidate bet",
+        "Requested effort",
+        "Stated stake & deadline",
+      ],
+      rows: [
+        [
+          "1. Card-network cryptogram mandate",
+          `${roadmapMetrics.complianceFullWeeks} eng-weeks`,
+          "$45,000/mo penalty starting Week 6",
+        ],
+        [
+          "2. Enterprise ERP two-way sync",
+          `${roadmapMetrics.erpFullWeeks} eng-weeks`,
+          "$120,000 ARR renewal closing Week 8",
+        ],
+        [
+          "3. Mid-market invoice reconciliation fix",
+          `${roadmapMetrics.retentionFixWeeks} eng-weeks`,
+          "Affects 400 accounts; no single deadline",
+        ],
+        [
+          "Available Q1 capacity",
+          `${roadmapMetrics.availableWeeks} eng-weeks`,
+          `${roadmapMetrics.capacityDeficitWeeks} eng-week deficit`,
+        ],
+      ],
+    },
+    tableNote:
+      "All numbers are fictional Q1 planning figures. Ask for scope decomposition, workaround feasibility, churn attribution, and delivery risk before locking the commitment.",
+    taskHeading: "Your turn · 5-minute guide",
+    taskQuestions: [
+      "How do you resolve the 6-week capacity deficit without missing hard legal or renewal gates?",
+      "Which cost-of-delay and compounding revenue facts change the ranking between ERP sync and reconciliation?",
+      "Deliver your Now / Next / Not-Now Q1 plan, naming what you descope and what trigger would reopen it.",
+    ],
+    facts: [
+      {
+        id: "compliance_scope",
+        question: "Must all 4 weeks of the card-network mandate ship before Week 6?",
+        response: `Only the ${roadmapMetrics.complianceMandateSliceWeeks}-week gateway cryptogram field slice is legally mandatory by Week 6 to avoid the $45,000/month fine; the remaining 2 weeks are internal admin reporting polish.`,
+      },
+      {
+        id: "erp_workaround",
+        question: "What does the $120k enterprise renewal actually need at Week 8?",
+        response: `Procurement requires automated weekly general-ledger reconciliation exports by Week 8 to sign. Engineering confirms a scheduled GL CSV export plus webhook takes ${roadmapMetrics.erpWorkaroundWeeks} engineer-week and satisfies the contract checklist; full two-way ERP sync is a Q2 nice-to-have.`,
+      },
+      {
+        id: "churn_attribution",
+        question: "How much mid-market churn ties directly to invoice reconciliation?",
+        response: `Last quarter, ${roadmapMetrics.reconciliationChurnedAccounts} of ${roadmapMetrics.churnedMidMarketAccounts} churned mid-market accounts (${formatPercent(roadmapMetrics.reconciliationChurnShare, 1)}) cited recurring reconciliation mismatches at $500 MRR each ($7,500/month lost MRR, or $90,000 annualized recurring bleed compounding every month unfixed).`,
+      },
+      {
+        id: "buffer_risk",
+        question: "How reliable are effort estimates without an incident buffer?",
+        response: `Over the past four quarters, unplanned production incidents consumed an average of ${roadmapMetrics.incidentBufferWeeks} engineer-week per quarter across this squad.`,
+      },
+    ],
+    hint: "Decompose fixed-scope requests into mandatory compliance/contract slices versus polish, then compare compounding MRR bleed against one-time workarounds.",
+    stances: [
+      {
+        id: "compliance_plus_sales",
+        label: "Ship full mandate (4w) + start full ERP sync (4w partial)",
+        defaultChallengeId: "compliance_plus_sales",
+      },
+      {
+        id: "compliance_plus_retention",
+        label: "Ship full mandate (4w) + full reconciliation fix (4w)",
+        defaultChallengeId: "compliance_plus_retention",
+      },
+      {
+        id: "descope_and_sequence",
+        label: "Slice mandate (2w) + ERP export (1w) + reconciliation (4w) + 1w buffer",
+        defaultChallengeId: "descope_and_sequence",
+        whenAllFactsRevealed: {
+          factIds: ["compliance_scope", "erp_workaround", "churn_attribution"],
+          challengeId: "descope_verified",
+        },
+      },
+    ],
+    challenges: {
+      compliance_plus_sales:
+        "Shipping half of a 6-week ERP sync leaves the enterprise buyer with nothing usable at Week 8 while mid-market churn continues bleeding $7,500 MRR/month. How do you avoid failing both?",
+      compliance_plus_retention:
+        "If you ignore the Week-8 enterprise renewal completely and keep zero buffer for incidents, what happens if one production bug pushes the reconciliation fix past Q1?",
+      descope_and_sequence:
+        "The Enterprise AE still pushes for full two-way ERP sync in Q1. What commercial boundary and explicit trigger do you set so scope does not creep back above 8 weeks?",
+      descope_verified:
+        "Your scoped plan fills all 8 weeks cleanly (2 + 1 + 4 + 1 = 8w). If the 2-week cryptogram slice slips by 5 days in Week 4, which bet yields first and why?",
+    },
+    transferQuestion:
+      "Mid-quarter, a flagship prospect asks for custom SAML role mapping (5 weeks) to close a $90k deal while activation dropped 15 points after a recent billing change. What framework prevents reactive roadmap thrashing?",
+    transferAnchor:
+      "Name the single binding constraint, test whether a minimal workaround satisfies the contract gate, and sequence against compounding revenue/activation loss with an explicit Not-Now list and reopen trigger.",
+    rubric: {
+      measurement:
+        "8w capacity vs 14w asks, 2w mandatory slice vs 4w, 1w export vs 6w sync, and 62.5% ($7,500/mo MRR) churn cost",
+      inference:
+        "Fixed-scope compliance/sales asks can be decomposed; compounding MRR churn != static one-off effort",
+      decision:
+        "Sequence Week-6 cryptogram (2w) + Week-8 CSV export (1w) + reconciliation fix (4w) + 1w buffer, explicitly cutting admin polish and full ERP sync to Q2",
+    },
+    unsupportedLeap:
+      "Accepting raw 4w/6w effort estimates as indivisible commitments or ranking the $120k ARR renewal above the compounding $90k+/year mid-market churn bleed without checking a 1-week workaround.",
+    reasoningSteps: [
+      `Requested bets sum to ${roadmapMetrics.requestedTotalWeeks} engineer-weeks against ${roadmapMetrics.availableWeeks} available (${roadmapMetrics.capacityDeficitWeeks}-week deficit), making all-three full delivery impossible.`,
+      `Decomposing constraints unlocks exact sequencing: mandatory cryptogram compliance requires ${roadmapMetrics.complianceMandateSliceWeeks}w before Week 6 (deferring 2w admin polish), while a scheduled GL CSV/webhook (${roadmapMetrics.erpWorkaroundWeeks}w) secures the Week-8 $120,000 ARR renewal.`,
+      `Reconciliation mismatches drove ${roadmapMetrics.reconciliationChurnedAccounts}/${roadmapMetrics.churnedMidMarketAccounts} mid-market churns (${formatPercent(roadmapMetrics.reconciliationChurnShare, 1)}), costing $7,500/month ($90,000/year) in compounding MRR bleed.`,
+      `Sequencing 2w cryptogram + 1w GL export + 4w reconciliation fix + 1w incident buffer hits exactly ${roadmapMetrics.scopedPlanTotalWeeks}w while hitting every external deadline and stopping the compounding retention leak.`,
+    ],
+    defensibleAnswer:
+      "Do not take the raw 4w/6w scopes as fixed. Commit Q1 to four scoped pieces totaling 8 engineer-weeks: (1) 2-week mandatory cryptogram field slice first to clear the Week-6 $45k/mo penalty gate (cut 2w admin polish to Not-Now); (2) 1-week scheduled GL CSV + webhook export to satisfy the Week-8 $120k enterprise renewal; (3) 4-week invoice reconciliation fix to stop the $7,500/mo compounding mid-market churn (62.5% of recent churns); and (4) 1-week incident buffer. Defer full two-way ERP sync to Q2 unless two additional $100k+ enterprise deals sign conditional commitments.",
+    acceptableAlternatives:
+      "Shipping the 2w compliance slice and 4w reconciliation fix first while validating the 1w CSV export sign-off with the enterprise buyer in Week 1 is also defensible if capacity risk runs high.",
+  },
 ];
 
 export const CASE_BY_ID: Readonly<Record<CaseId, CaseSpec>> = {
   "checkout-mix": CASE_SPECS[0],
   "payment-retry": CASE_SPECS[1],
   "duplicate-charge": CASE_SPECS[2],
+  "discovery-signal-trap": CASE_SPECS[3],
+  "roadmap-binding-constraint": CASE_SPECS[4],
 };
 
 export function getCaseSpec(caseId: string): CaseSpec | undefined {

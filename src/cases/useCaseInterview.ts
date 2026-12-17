@@ -1,4 +1,6 @@
 import { useCallback, useRef, useState } from "react";
+import type { Locale } from "../i18n/types";
+import { trackTelemetry } from "../telemetry";
 import { getCaseSpec } from "./catalog";
 import { CASE_COPY } from "./messages";
 import {
@@ -33,6 +35,13 @@ import type {
 
 function createCaseRunId() {
   return `case-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function getActiveLocale(): Locale {
+  if (typeof document !== "undefined" && document.documentElement.lang === "vi") {
+    return "vi";
+  }
+  return "en";
 }
 
 export function useCaseInterview() {
@@ -81,6 +90,12 @@ export function useCaseInterview() {
       commitEnvelope({
         ...current.envelope,
         activeRun: run,
+      });
+      trackTelemetry({
+        eventName: "case_start",
+        surface: "case",
+        locale: getActiveLocale(),
+        properties: { caseId },
       });
     },
     [commitEnvelope]
@@ -204,6 +219,12 @@ export function useCaseInterview() {
         };
       }
       commitEnvelope({ ...storageRef.current.envelope, activeRun: res.run });
+      trackTelemetry({
+        eventName: "case_stage_submit",
+        surface: "case",
+        locale: getActiveLocale(),
+        properties: { caseId: activeRun.caseId, stage: "investigate" },
+      });
       return { ok: true };
     } finally {
       transitionInFlightRef.current = false;
@@ -232,6 +253,12 @@ export function useCaseInterview() {
       });
       if (!res.ok) return { ok: false, errorCode: res.code, errorMessage: res.message };
       commitEnvelope({ ...storageRef.current.envelope, activeRun: res.run });
+      trackTelemetry({
+        eventName: "case_stage_submit",
+        surface: "case",
+        locale: getActiveLocale(),
+        properties: { caseId: activeRun.caseId, stage: "revise" },
+      });
       return { ok: true };
     } finally {
       transitionInFlightRef.current = false;
@@ -268,6 +295,12 @@ export function useCaseInterview() {
         );
         commitEnvelope(nextEnvelope);
         setViewingReviewRunId(res.run.runId);
+        trackTelemetry({
+          eventName: "case_complete",
+          surface: "case",
+          locale: getActiveLocale(),
+          properties: { caseId: activeRun.caseId, stage: action },
+        });
         return { ok: true };
       } finally {
         transitionInFlightRef.current = false;
