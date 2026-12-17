@@ -14,7 +14,7 @@ export type AppRoute =
       topic?: Topic;
     }
   | { kind: "frameworks" }
-  | { kind: "sharedReview" }
+  | { kind: "sharedReview"; shareId?: string }
   | { kind: "results"; attemptId: string }
   | { kind: "caseLibrary" }
   | { kind: "caseDetail"; caseId: CaseId };
@@ -86,7 +86,11 @@ export function topicFromSlug(slug: string): Topic | undefined {
 export function pathForRoute(route: AppRoute): string {
   if (route.kind === "home") return "/";
   if (route.kind === "frameworks") return "/frameworks";
-  if (route.kind === "sharedReview") return "/shared-review";
+  if (route.kind === "sharedReview") {
+    return route.shareId
+      ? `/shared-review/${encodeURIComponent(route.shareId)}`
+      : "/shared-review";
+  }
   if (route.kind === "results") return `/results/${encodeURIComponent(route.attemptId)}`;
   if (route.kind === "caseLibrary") return "/case-interview";
   if (route.kind === "caseDetail") return `/case-interview/${route.caseId}`;
@@ -115,7 +119,16 @@ export function parseRoute(
     return { route: { kind: "frameworks" }, canonicalPath: "/frameworks" };
   }
 
-  if (segments.length === 1 && segments[0] === "shared-review") {
+  if (segments[0] === "shared-review") {
+    if (segments.length === 1) {
+      return { route: { kind: "sharedReview" }, canonicalPath: "/shared-review" };
+    }
+    if (segments.length === 2 && segments[1]) {
+      return {
+        route: { kind: "sharedReview", shareId: segments[1] },
+        canonicalPath: `/shared-review/${encodeURIComponent(segments[1])}`,
+      };
+    }
     return { route: { kind: "sharedReview" }, canonicalPath: "/shared-review" };
   }
 

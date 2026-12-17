@@ -1,7 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sqlCalls: Array<{ strings: readonly string[]; values: unknown[] }> = [];
+const blobPutCalls: Array<{ pathname: string; body: string; options: Record<string, unknown> }> = [];
 let mockRateCount = 0;
+let mockBlobListCount = 0;
+
+vi.mock("@vercel/blob", () => ({
+  put: vi.fn(async (pathname: string, body: string, options: Record<string, unknown>) => {
+    blobPutCalls.push({ pathname, body, options });
+    return {
+      url: `https://blob.vercel-storage.test/${pathname}`,
+      downloadUrl: `https://blob.vercel-storage.test/${pathname}?download=1`,
+      pathname,
+      contentType: "application/json",
+      contentDisposition: "inline",
+    };
+  }),
+  list: vi.fn(async () => ({
+    blobs: Array.from({ length: mockBlobListCount }, (_, idx) => ({
+      pathname: `telemetry/events/mock-${idx}.json`,
+      url: `https://blob.vercel-storage.test/mock-${idx}.json`,
+      downloadUrl: `https://blob.vercel-storage.test/mock-${idx}.json`,
+      size: 100,
+      uploadedAt: new Date(),
+      etag: `"etag-${idx}"`,
+    })),
+    hasMore: false,
+  })),
+}));
 
 vi.mock("@neondatabase/serverless", () => ({
   neon: vi.fn(() => {
@@ -43,15 +69,19 @@ function makeRequest(
 describe("first-party telemetry endpoint and client helper", () => {
   beforeEach(() => {
     sqlCalls.length = 0;
+    blobPutCalls.length = 0;
     mockRateCount = 0;
+    mockBlobListCount = 0;
     delete process.env.DATABASE_URL;
     delete process.env.POSTGRES_URL;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
     resetTelemetrySchemaCacheForTests();
   });
 
   afterEach(() => {
     delete process.env.DATABASE_URL;
     delete process.env.POSTGRES_URL;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
     window.sessionStorage.clear();
     vi.restoreAllMocks();
   });
@@ -172,5 +202,41 @@ describe("first-party telemetry endpoint and client helper", () => {
       "/api/telemetry",
       expect.objectContaining({ method: "POST" })
     );
+  });
+
+  it("writes redacted events to Private Vercel Blob when BLOB_READ_WRITE_TOKEN is set and enforces 10-min rate limit", async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_only";
+
+    const res = await POST(
+      makeRequest({
+        eventName: "discovery_response",
+        surface: "results",
+        locale: "en",
+        anonSessionId: "pmb-blob-1234",
+        properties: {
+          targetRole: "ai_pm",
+          note: "Reach me at hidden@example.com about evals",
+        },
+      })
+    );
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ ok: true, stored: true });
+    expect(blobPutCalls).toHaveLength(1);
+    expect(blobPutCalls[0].options.access).toBe("private");
+    expect(blobPutCalls[0].body).not.toContain("hidden@example.com");
+    expect(blobPutCalls[0].body).toContain("[redacted]");
+
+    mockBlobListCount = 60;
+    const limited = await POST(
+      makeRequest({
+        eventName: "session_start",
+        surface: "mcq",
+        locale: "en",
+        anonSessionId: "pmb-blob-1234",
+      })
+    );
+    expect(limited.status).toBe(429);
+    await expect(limited.json()).resolves.toEqual({ ok: false, error: "rate_limited" });
   });
 });

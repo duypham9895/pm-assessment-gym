@@ -9,7 +9,9 @@ export type TelemetryEventName =
   | "case_stage_submit"
   | "case_complete"
   | "discovery_response"
-  | "sprint_pass_interest";
+  | "sprint_pass_interest"
+  | "share_link_create"
+  | "share_link_revoke";
 
 export type TelemetrySurface =
   | "home"

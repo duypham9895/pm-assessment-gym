@@ -574,6 +574,36 @@ export const UI_COPY = {
       sprintRecordedStatus:
         "Early-access interest recorded. Core mocks and cases stay free; AI rubric critique opens after pilot calibration.",
     },
+    hostedShare: {
+      sectionTitle: "Optional private review link",
+      sectionSub:
+        "Creates an expiring private link with non-indexable headers. Copying the packet above stays the default.",
+      ttlLabel: "Link expiration",
+      ttl14: "14 days",
+      ttl7: "7 days",
+      consentSafe:
+        "I consent to upload this Safe Summary (without question prompts, answer text, explanations, or timing details) to a private expiring link.",
+      consentSeniorBrief:
+        "I explicitly consent to upload prompts, chosen answers, correct answers, explanations, and timing details in this Senior Brief to a private expiring link.",
+      createButton: "Create private link",
+      creatingButton: "Creating link...",
+      createdUrlLabel: "Private review link",
+      copyLinkButton: "Copy link",
+      copiedLink: "Private review link copied.",
+      expiresPrefix: "Expires",
+      revokeButton: "Revoke link",
+      revokingButton: "Revoking...",
+      revokedStatus: "Link revoked and removed.",
+      unavailableStatus:
+        "Hosted links are unavailable on this environment right now. Copy the packet above instead.",
+      createErrorStatus: "Could not create the private link. Your local packet remains intact.",
+      revokeErrorStatus: "Could not revoke the link right now. Please try again.",
+      loadingBanner: "Loading private review packet...",
+      unavailableBanner:
+        "This private review link is unavailable, expired, or was revoked. You can still paste a copied packet below.",
+      activeBanner: (expiresLabel: string) =>
+        `Private review link · expires ${expiresLabel} · creator can revoke at any time`,
+    },
   },
   vi: {
     skipLink: "Bỏ qua đến nội dung chính",
@@ -891,6 +921,36 @@ export const UI_COPY = {
       sprintButton: "Xem gói Sprint Pass ($19 / 14 ngày)",
       sprintRecordedStatus:
         "Đã ghi nhận nhu cầu dùng thử. Các bài thi và case cốt lõi vẫn miễn phí; tính năng AI chấm theo rubric sẽ mở ngay sau đợt hiệu chuẩn.",
+    },
+    hostedShare: {
+      sectionTitle: "Link xem bài riêng tư (tùy chọn)",
+      sectionSub:
+        "Tạo đường dẫn có thời hạn và chặn công cụ tìm kiếm. Sao chép gói kết quả ở trên vẫn là cách mặc định.",
+      ttlLabel: "Thời hạn của link",
+      ttl14: "14 ngày",
+      ttl7: "7 ngày",
+      consentSafe:
+        "Tôi đồng ý lưu bản Tóm tắt an toàn này (không kèm đề bài, nội dung đáp án, giải thích hay thời gian từng câu) lên link riêng tư có thời hạn.",
+      consentSeniorBrief:
+        "Tôi đồng ý lưu đầy đủ đề bài, đáp án đã chọn, đáp án đúng, giải thích và thời gian từng câu trong Bản chi tiết này lên link riêng tư có thời hạn.",
+      createButton: "Tạo link riêng tư",
+      creatingButton: "Đang tạo link...",
+      createdUrlLabel: "Đường dẫn xem bài riêng tư",
+      copyLinkButton: "Sao chép link",
+      copiedLink: "Đã sao chép link xem bài riêng tư.",
+      expiresPrefix: "Hết hạn",
+      revokeButton: "Thu hồi link",
+      revokingButton: "Đang thu hồi...",
+      revokedStatus: "Đã thu hồi và xóa gói xem bài.",
+      unavailableStatus:
+        "Tính năng lưu link hiện chưa khả dụng trên môi trường này. Bạn hãy dùng nút Sao chép gói kết quả ở trên.",
+      createErrorStatus: "Chưa tạo được link lúc này. Gói kết quả trên máy vẫn nguyên vẹn.",
+      revokeErrorStatus: "Chưa thu hồi được link lúc này. Bạn thử lại sau ít giây.",
+      loadingBanner: "Đang tải gói xem bài riêng tư...",
+      unavailableBanner:
+        "Link xem bài riêng tư này không tồn tại, đã hết hạn hoặc đã bị thu hồi. Bạn vẫn có thể dán gói kết quả thủ công bên dưới.",
+      activeBanner: (expiresLabel: string) =>
+        `Link xem bài riêng tư · hết hạn ${expiresLabel} · người tạo có thể thu hồi bất kỳ lúc nào`,
     },
   },
 } as const;

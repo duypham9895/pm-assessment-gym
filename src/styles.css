@@ -1405,6 +1405,111 @@ textarea::placeholder {
   line-height: 1.45;
 }
 
+.share-hosted-card {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface-elev);
+}
+
+.share-hosted-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.share-hosted-head strong {
+  color: var(--text-strong);
+}
+
+.share-hosted-head p,
+.share-hosted-expiry {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.share-hosted-ttl {
+  display: grid;
+  gap: 6px;
+  min-width: 140px;
+}
+
+.share-consent-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.share-consent-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.share-hosted-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.share-hosted-created {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.share-hosted-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.share-hosted-status {
+  margin: 0;
+  color: var(--success-strong);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+[data-theme="dark"] .share-hosted-status {
+  color: var(--success);
+}
+
+.share-hosted-status--error,
+[data-theme="dark"] .share-hosted-status--error {
+  color: var(--danger);
+}
+
+.hosted-share-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hosted-share-banner p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
 .share-context-toggle {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2017,6 +2122,8 @@ kbd {
   .share-form-grid,
   .share-context-toggle,
   .share-detail-setting,
+  .share-hosted-head,
+  .share-hosted-link-row,
   .bank-strip,
   .confidence-insights,
   .coverage-grid,

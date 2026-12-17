@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { list, put } from "@vercel/blob";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { metric } from "@vercel/functions";
 
@@ -18,6 +19,8 @@ export const ALLOWED_TELEMETRY_EVENTS = new Set([
   "case_complete",
   "discovery_response",
   "sprint_pass_interest",
+  "share_link_create",
+  "share_link_revoke",
 ] as const);
 
 const ALLOWED_SURFACES = new Set([
@@ -214,8 +217,46 @@ export async function POST(request: Request): Promise<Response> {
 
     const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
     if (!dbUrl) {
-      metric("telemetry.ingested", 1, { outcome: "skipped", event: metricEvent });
-      return Response.json({ ok: true, stored: false }, { status: 202 });
+      const hasPrivateBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+      if (!hasPrivateBlob) {
+        metric("telemetry.ingested", 1, { outcome: "skipped", event: metricEvent });
+        return Response.json({ ok: true, stored: false }, { status: 202 });
+      }
+
+      const ipDayHash = hashDailyIp(request);
+      const utcDay = new Date().toISOString().slice(0, 10);
+      const tenMinBucket = Math.floor(Date.now() / 600_000);
+      const bucketPrefix = `telemetry/events/${utcDay}/${ipDayHash}/${tenMinBucket}-`;
+      const existing = await list({
+        prefix: bucketPrefix,
+        limit: RATE_LIMIT_PER_10_MIN + 1,
+      });
+
+      if (existing.blobs.length >= RATE_LIMIT_PER_10_MIN) {
+        metric("telemetry.ingested", 1, { outcome: "rate_limited", event: metricEvent });
+        return Response.json({ ok: false, error: "rate_limited" }, { status: 429 });
+      }
+
+      await put(
+        `${bucketPrefix}${Date.now()}-${anonSessionId}.json`,
+        JSON.stringify({
+          createdAt: new Date().toISOString(),
+          eventName,
+          surface,
+          locale,
+          anonSessionId,
+          ipDayHash,
+          properties,
+        }),
+        {
+          access: "private",
+          addRandomSuffix: true,
+          contentType: "application/json",
+        }
+      );
+
+      metric("telemetry.ingested", 1, { outcome: "stored_blob", event: metricEvent });
+      return Response.json({ ok: true, stored: true }, { status: 200 });
     }
 
     const sql = neon(dbUrl);

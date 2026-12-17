@@ -66,6 +66,13 @@ describe("route helpers", () => {
       route: { kind: "sharedReview" },
       canonicalPath: "/shared-review",
     });
+    expect(parseRoute("/shared-review/AbCdEfGhIjKlMnOpQrStUvWx")).toEqual({
+      route: { kind: "sharedReview", shareId: "AbCdEfGhIjKlMnOpQrStUvWx" },
+      canonicalPath: "/shared-review/AbCdEfGhIjKlMnOpQrStUvWx",
+    });
+    expect(
+      pathForRoute({ kind: "sharedReview", shareId: "AbCdEfGhIjKlMnOpQrStUvWx" })
+    ).toBe("/shared-review/AbCdEfGhIjKlMnOpQrStUvWx");
     expect(parseRoute("/results/attempt-123")).toEqual({
       route: { kind: "results", attemptId: "attempt-123" },
       canonicalPath: "/results/attempt-123",
