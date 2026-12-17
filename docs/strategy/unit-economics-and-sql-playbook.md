@@ -76,13 +76,19 @@ ORDER BY starts DESC;
 
 ---
 
-## 3. Concierge Pilot Activation Checklist (Zero Payment Code Needed Yet)
+## 3. Concierge Pilot Activation Checklist & Operator CLIs
 
-1. Connect Neon Postgres Free (`free_v3`) to Vercel project `pm-assessment`.
-2. Verify `Gate 1` using SQL query (A) above (`>= 50` completed loops and `>= 8%` Sprint Pass preview click rate).
-3. In Vercel Project Settings -> Environment Variables (never commit to git), set:
-   - `PM_BENCH_AI_EVAL_ENABLED=true`
-   - `PM_BENCH_EVAL_MODEL=google/gemini-3-flash`
-   - `PM_BENCH_SPRINT_PASS_CODES=<comma-separated concierge codes>`
-   - Ensure Vercel AI Gateway OIDC or team gateway auth is active and set a hard monthly team budget cap (`$5–$10/month`) via Vercel AI Gateway Budgets before opening codes to early users.
-4. Run `PM_BENCH_AI_EVAL_LIVE=1 npm run eval:cases -- --live` locally against golden cases before sending the first Concierge code.
+1. Monitor `Gate 1` directly from Private Vercel Blob (or Neon Postgres) via:
+   ```bash
+   npm run telemetry:report
+   npm run telemetry:report -- --days 14 --json
+   ```
+   Wait until `gate1.status === "PASS"` (`>= 50` completed loops and `>= 8%` Sprint Pass / WTP CTR).
+2. Issue signed 14-day, 40-eval Concierge passes (`sp1.*`) without storing user accounts:
+   ```bash
+   npm run pass:issue -- --days 14 --max-evals 40 --cohort pilot-jan
+   ```
+3. When ready to open live Concierge evaluations in Vercel Project Settings:
+   - Set `PM_BENCH_AI_EVAL_ENABLED=true`, `PM_BENCH_EVAL_MODEL=google/gemini-3-flash`, and the pass-verification env configuration (keep static or signed pass gating active so every pass stops at 40 runs, preserving `91.9%+` gross margin).
+   - Optionally set `VITE_SPRINT_PASS_CHECKOUT_URL` (`https://...`) once Concierge sales prove willingness to pay for self-serve checkout (`#21`).
+   - Run `PM_BENCH_AI_EVAL_LIVE=1 npm run eval:cases -- --live` locally before sending the first Concierge code.

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { list, put } from "@vercel/blob";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { metric } from "@vercel/functions";
 import { generateText, Output } from "ai";
@@ -10,6 +11,7 @@ import {
   verifyAndNormalizeModelSuggestions,
 } from "../src/cases/aiEvaluator.js";
 import { getCaseSpec } from "../src/cases/catalog.js";
+import { verifySprintPassCredential } from "../src/sprintPassServer.js";
 
 const MAX_BODY_BYTES = 12288;
 const MAX_DRAFT_CHARS = 2400;
@@ -56,12 +58,16 @@ function hashDailyIp(request: Request): string {
     .slice(0, 16);
 }
 
-async function checkAndLogEvalRateLimit(
-  sql: NeonQueryFunction<false, false>,
-  ipDayHash: string,
-  caseId: string,
-  locale: string
-): Promise<boolean> {
+async function checkAndLogEvalUsageNeon(params: {
+  sql: NeonQueryFunction<false, false>;
+  ipDayHash: string;
+  caseId: string;
+  locale: string;
+  passHash: string;
+  enforcePassQuota: boolean;
+  maxEvals: number;
+}): Promise<{ ok: true } | { ok: false; code: "rate_limited" | "pass_quota_exhausted" }> {
+  const { sql, ipDayHash, caseId, locale, passHash, enforcePassQuota, maxEvals } = params;
   await sql`
     CREATE TABLE IF NOT EXISTS pm_bench_events (
       id BIGSERIAL PRIMARY KEY,
@@ -83,7 +89,20 @@ async function checkAndLogEvalRateLimit(
   `) as Array<{ cnt?: number | string }>;
 
   if (Number(rateRows[0]?.cnt ?? 0) >= RATE_LIMIT_PER_10_MIN) {
-    return false;
+    return { ok: false, code: "rate_limited" };
+  }
+
+  if (enforcePassQuota) {
+    const quotaRows = (await sql`
+      SELECT COUNT(*)::int AS cnt
+      FROM pm_bench_events
+      WHERE event_name = 'case_eval_request'
+        AND properties->>'passHash' = ${passHash}
+    `) as Array<{ cnt?: number | string }>;
+
+    if (Number(quotaRows[0]?.cnt ?? 0) >= maxEvals) {
+      return { ok: false, code: "pass_quota_exhausted" };
+    }
   }
 
   await sql`
@@ -100,10 +119,57 @@ async function checkAndLogEvalRateLimit(
       ${locale},
       'eval-gateway',
       ${ipDayHash},
-      ${JSON.stringify({ caseId })}::jsonb
+      ${JSON.stringify({ caseId, passHash })}::jsonb
     )
   `;
-  return true;
+  return { ok: true };
+}
+
+async function checkAndLogEvalUsageBlob(params: {
+  ipDayHash: string;
+  passHash: string;
+  enforcePassQuota: boolean;
+  maxEvals: number;
+}): Promise<{ ok: true } | { ok: false; code: "rate_limited" | "pass_quota_exhausted" }> {
+  const { ipDayHash, passHash, enforcePassQuota, maxEvals } = params;
+  const utcDay = new Date().toISOString().slice(0, 10);
+  const tenMinBucket = Math.floor(Date.now() / 600_000);
+  const ratePrefix = `telemetry/eval-rate/${utcDay}/${ipDayHash}/${tenMinBucket}-`;
+
+  const rateExisting = await list({
+    prefix: ratePrefix,
+    limit: RATE_LIMIT_PER_10_MIN + 1,
+  });
+  if (rateExisting.blobs.length >= RATE_LIMIT_PER_10_MIN) {
+    return { ok: false, code: "rate_limited" };
+  }
+
+  if (enforcePassQuota) {
+    const quotaPrefix = `sprint-pass-usage/${passHash}/`;
+    const quotaExisting = await list({
+      prefix: quotaPrefix,
+      limit: maxEvals + 1,
+    });
+    if (quotaExisting.blobs.length >= maxEvals) {
+      return { ok: false, code: "pass_quota_exhausted" };
+    }
+  }
+
+  await put(`${ratePrefix}${Date.now()}.json`, "1", {
+    access: "private",
+    addRandomSuffix: true,
+    contentType: "application/json",
+  });
+
+  if (enforcePassQuota) {
+    await put(`sprint-pass-usage/${passHash}/${Date.now()}.json`, "1", {
+      access: "private",
+      addRandomSuffix: true,
+      contentType: "application/json",
+    });
+  }
+
+  return { ok: true };
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -164,30 +230,43 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ ok: false, code: "ai_disabled" }, { status: 503 });
     }
 
-    const configuredCodes = (process.env.PM_BENCH_SPRINT_PASS_CODES || "")
-      .split(",")
-      .map((code) => code.trim())
-      .filter(Boolean);
-    if (configuredCodes.length > 0) {
-      const providedCode = typeof body.passCode === "string" ? body.passCode.trim() : "";
-      if (!configuredCodes.includes(providedCode)) {
-        metric("case_eval.completed", 1, { outcome: "unauthorized", model: modelId });
-        return Response.json({ ok: false, code: "pass_required" }, { status: 401 });
-      }
+    const cred = verifySprintPassCredential({
+      passCode: typeof body.passCode === "string" ? body.passCode : "",
+      signingSecret: process.env.PM_BENCH_SPRINT_PASS_SECRET || "",
+      staticCodesCsv: process.env.PM_BENCH_SPRINT_PASS_CODES || "",
+    });
+    if (!cred.ok) {
+      metric("case_eval.completed", 1, { outcome: cred.code, model: modelId });
+      return Response.json({ ok: false, code: cred.code }, { status: 401 });
     }
 
     const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    const ipDayHash = hashDailyIp(request);
     if (dbUrl) {
       const sql = neon(dbUrl);
-      const allowed = await checkAndLogEvalRateLimit(
+      const usage = await checkAndLogEvalUsageNeon({
         sql,
-        hashDailyIp(request),
-        spec.id,
-        locale
-      );
-      if (!allowed) {
-        metric("case_eval.completed", 1, { outcome: "rate_limited", model: modelId });
-        return Response.json({ ok: false, code: "rate_limited" }, { status: 429 });
+        ipDayHash,
+        caseId: spec.id,
+        locale,
+        passHash: cred.passHash,
+        enforcePassQuota: cred.mode !== "open",
+        maxEvals: cred.maxEvals,
+      });
+      if (!usage.ok) {
+        metric("case_eval.completed", 1, { outcome: usage.code, model: modelId });
+        return Response.json({ ok: false, code: usage.code }, { status: 429 });
+      }
+    } else if (process.env.BLOB_READ_WRITE_TOKEN) {
+      const usage = await checkAndLogEvalUsageBlob({
+        ipDayHash,
+        passHash: cred.passHash,
+        enforcePassQuota: cred.mode !== "open",
+        maxEvals: cred.maxEvals,
+      });
+      if (!usage.ok) {
+        metric("case_eval.completed", 1, { outcome: usage.code, model: modelId });
+        return Response.json({ ok: false, code: usage.code }, { status: 429 });
       }
     }
 

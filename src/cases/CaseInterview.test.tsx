@@ -7,6 +7,7 @@ import { saveActiveSessionSnapshot } from "../storage";
 import { CASE_BY_ID, CASE_SPECS } from "./catalog";
 import { CASE_COPY } from "./messages";
 import { CASE_STORAGE_KEY, resetInMemoryCaseStorageForTests } from "./storage";
+import { SPRINT_PASS_STORAGE_KEY } from "../sprintPassClient";
 
 function renderAt(path: string) {
   window.history.pushState({}, "", path);
@@ -412,5 +413,83 @@ describe("Case Interview end-to-end flows (T01-T09)", () => {
       screen.getByText("Saved: Demonstrated independently (AI suggestion)")
     ).toBeInTheDocument();
     expect(window.sessionStorage.getItem(CASE_STORAGE_KEY)).toContain("model_suggestion");
+  });
+
+  it("records Sprint Pass WTP feedback, persists pass code in sessionStorage, and pre-fills CaseReviewPanel", async () => {
+    const user = userEvent.setup();
+    const telemetryCalls: Array<{ eventName?: string; properties?: Record<string, string> }> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      if (typeof init?.body === "string") {
+        try {
+          telemetryCalls.push(JSON.parse(init.body));
+        } catch {
+          // ignore malformed test payload
+        }
+      }
+      return new Response(JSON.stringify({ ok: true, stored: false }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const firstRun = renderAt("/case-interview/roadmap-binding-constraint");
+    await user.click(screen.getByRole("button", { name: "Start case" }));
+    await user.click(
+      screen.getByLabelText("Slice mandate (2w) + ERP export (1w) + reconciliation (4w) + 1w buffer")
+    );
+    await user.type(
+      screen.getByLabelText("Your recommendation"),
+      "Prioritize 2w cryptogram mandate, 1w GL export, 4w reconciliation fix, and 1w buffer."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit recommendation" }));
+    await user.type(
+      screen.getByLabelText("Revised recommendation"),
+      "Gate two-way ERP sync behind signed enterprise annual commitments."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit revision" }));
+    await user.click(screen.getByRole("button", { name: "Skip this question" }));
+
+    await user.click(
+      screen.getByRole("button", { name: "Preview Sprint Pass ($19 / 14 days)" })
+    );
+    await user.click(screen.getByRole("button", { name: "$19 / 14d" }));
+    expect(screen.getByText("Price feedback noted anonymously.")).toBeInTheDocument();
+    expect(telemetryCalls).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          eventName: "sprint_pass_wtp",
+          properties: expect.objectContaining({ priceAnchor: "usd_19" }),
+        }),
+      ])
+    );
+
+    await user.type(
+      screen.getByLabelText("Already have a Concierge pass code?"),
+      "sp1.demo.token"
+    );
+    await user.click(screen.getByRole("button", { name: "Save pass code" }));
+    expect(screen.getByText("Pass code saved for Case Review in this tab.")).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(SPRINT_PASS_STORAGE_KEY)).toBe("sp1.demo.token");
+    firstRun.unmount();
+
+    const evalGateRun = renderAt("/case-interview/ai-eval-launch-gate");
+    await user.click(screen.getByRole("button", { name: "Start case" }));
+    await user.click(
+      screen.getByLabelText("Route only 30% complex non-regulated tickets with grounded RAG + fallback")
+    );
+    await user.type(
+      screen.getByLabelText("Your recommendation"),
+      "Compute $26 COGS on $29 seat -> 10.3% gross margin, so route only 30% complex tickets with Flash fallback."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit recommendation" }));
+    await user.type(
+      screen.getByLabelText("Revised recommendation"),
+      "Exclude regulated fintech/healthcare until RAG grounding passes citation evals and enforce 3,200ms timeout fallback."
+    );
+    await user.click(screen.getByRole("button", { name: "Submit revision" }));
+    await user.click(screen.getByRole("button", { name: "Skip this question" }));
+
+    expect(screen.getByLabelText("Sprint Pass code (optional)")).toHaveValue("sp1.demo.token");
+    evalGateRun.unmount();
   });
 });

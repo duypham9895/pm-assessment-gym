@@ -9,6 +9,11 @@ import {
 } from "../i18n/cases.vi";
 import { useLocale } from "../i18n/LocaleContext";
 import { DiscoveryPulsePanel } from "../DiscoveryPulsePanel";
+import {
+  clearSavedSprintPassCode,
+  loadSavedSprintPassCode,
+  saveSprintPassCode,
+} from "../sprintPassClient";
 import { CASE_BY_ID, projectCandidateCaseView } from "./catalog";
 import { recommendNextCase, type ReducerErrorCode } from "./reducer";
 import {
@@ -111,7 +116,7 @@ export function CaseReviewPanel({
     decision: initialEditorState(run, "decision"),
   }));
   const passCodeId = useId();
-  const [passCode, setPassCode] = useState("");
+  const [passCode, setPassCode] = useState(() => loadSavedSprintPassCode());
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiSuggestions, setAiSuggestions] = useState<Partial<Record<Skill, Rating>> | null>(
@@ -270,6 +275,14 @@ export function CaseReviewPanel({
       };
       if (response.status === 401 && data.code === "pass_required") {
         setAiError(ui.aiPassRequiredError);
+        return;
+      }
+      if (response.status === 401 && data.code === "pass_expired") {
+        setAiError(ui.aiPassExpiredError);
+        return;
+      }
+      if (response.status === 429 && data.code === "pass_quota_exhausted") {
+        setAiError(ui.aiPassQuotaError);
         return;
       }
       if (!response.ok || !data.ok || !data.ratings) {
@@ -451,7 +464,15 @@ export function CaseReviewPanel({
                     event.preventDefault();
                   }
                 }}
-                onChange={(event) => setPassCode(event.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  setPassCode(next);
+                  if (next.trim()) {
+                    saveSprintPassCode(next);
+                  } else {
+                    clearSavedSprintPassCode();
+                  }
+                }}
               />
             </div>
             <button

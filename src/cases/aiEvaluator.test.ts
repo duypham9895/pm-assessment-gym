@@ -49,6 +49,8 @@ describe("AI Case Evaluator guardrails and endpoint", () => {
     delete process.env.AI_GATEWAY_API_KEY;
     delete process.env.VERCEL_OIDC_TOKEN;
     delete process.env.PM_BENCH_SPRINT_PASS_CODES;
+    delete process.env.PM_BENCH_SPRINT_PASS_SECRET;
+    delete process.env.BLOB_READ_WRITE_TOKEN;
     delete process.env.DATABASE_URL;
     delete process.env.POSTGRES_URL;
   });

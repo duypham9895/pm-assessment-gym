@@ -10,6 +10,7 @@ export type TelemetryEventName =
   | "case_complete"
   | "discovery_response"
   | "sprint_pass_interest"
+  | "sprint_pass_wtp"
   | "share_link_create"
   | "share_link_revoke";
 
@@ -35,6 +36,7 @@ export type TelemetryProperties = {
   detailPreset?: string;
   targetRole?: string;
   painPoint?: string;
+  priceAnchor?: string;
   note?: string;
 };
 

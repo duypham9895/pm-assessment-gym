@@ -52,10 +52,13 @@ The app is deployed from `main` to Vercel. The live demo listed in `README.md` i
 
 ## Architecture Map
 
-- `src/App.tsx`: owns internal views (`home`, `test`, `results`, `frameworks`, `sharedReview`, `caseLibrary`, `caseDetail`), session state, timer, submission, shortcut integration, theme, and UI components.
-- `api/telemetry.ts` and `src/telemetry.ts`: privacy-safe first-party funnel, discovery, share-link, and Sprint Pass Fake-Door telemetry endpoint (`@neondatabase/serverless` primary + Private `@vercel/blob` fallback + `@vercel/functions` `metric()`) with strict allowlists, email redaction, and daily hashed IP rate limiting.
+- `src/App.tsx`: owns internal views (`home`, `test`, `results`, `frameworks`, `sharedReview`, `caseLibrary`, `caseDetail`), session state, timer, submission, shortcut integration, theme, and core test/results UI components.
+- `src/ShareReviewViews.tsx`: lazy-loaded share/review UI extracted from `src/App.tsx` (`TimingSummaryPanel`, `ShareReviewDialog`, `SharedReviewView`, and `ImportedPacketReview`).
+- `api/telemetry.ts` and `src/telemetry.ts`: privacy-safe first-party funnel, discovery, share-link, and Sprint Pass Fake-Door / WTP telemetry endpoint (`@neondatabase/serverless` primary + Private `@vercel/blob` fallback + `@vercel/functions` `metric()`) with strict allowlists, email redaction, and daily hashed IP rate limiting.
+- `src/telemetryReport.ts` and `scripts/telemetry-report.mjs`: Gate 1 telemetry scorecard aggregator and CLI (`npm run telemetry:report -- --json`).
 - `api/share-packets.ts` and `src/sharePacketStore.ts`: Hosted Private Share Links (`POST`, `GET`, `DELETE` with high-entropy 24-char IDs, hashed creator revoke tokens, explicit consent validation, Safe Summary detail stripping, `7`/`14`-day expiry, dual Neon/Private Blob persistence, and `noindex` headers).
-- `api/case-evaluate.ts` and `src/cases/aiEvaluator.ts`: rubric-grounded AI rubric suggestion endpoint (`ai` SDK + `Output.object` + `@vercel/functions` `metric()`), gated behind `PM_BENCH_AI_EVAL_ENABLED` and optional `PM_BENCH_SPRINT_PASS_CODES`, enforcing verbatim candidate quote checks and `hintAt === "investigate"` ceiling downgrades.
+- `api/case-evaluate.ts` and `src/cases/aiEvaluator.ts`: rubric-grounded AI rubric suggestion endpoint (`ai` SDK + `Output.object` + `@vercel/functions` `metric()`), gated behind `PM_BENCH_AI_EVAL_ENABLED`, signed 14-day `sp1.*` Sprint Passes / optional `PM_BENCH_SPRINT_PASS_CODES` (`src/sprintPassServer.ts`, `scripts/issue-sprint-pass.mjs`), and a 40-eval per-pass quota guard, enforcing verbatim candidate quote checks and `hintAt === "investigate"` ceiling downgrades.
+- `src/sprintPassClient.ts`: browser helper storing Sprint Pass codes in tab-scoped `sessionStorage` (`pm-bench:sprint-pass-code:v1`) across `DiscoveryPulsePanel` and `CaseReviewPanel`, plus `https://`-validated `VITE_SPRINT_PASS_CHECKOUT_URL` resolution.
 - `src/DiscoveryPulsePanel.tsx`: accessible bilingual post-run discovery survey and `Interview Sprint Pass` Fake-Door preview mounted on `ResultsView` and `CaseReviewPanel`.
 - `src/cases/`: Case Interview catalog (`checkout-mix`, `payment-retry`, `duplicate-charge`, `discovery-signal-trap`, `roadmap-binding-constraint`, `ai-eval-launch-gate`, `ai-pricing-packaging`, `strategy-wedge-cannibalization`, `commercial-margin-recovery`), pure math, deterministic state machine, schema-validated `sessionStorage` recovery, and scoped UI views (`cases.css`).
 - `scripts/eval-case-grader.mjs` and `docs/evals/golden-case-responses.json`: deterministic offline (`$0`) and gated live evaluation harness verifying rubric adherence, quote-fabrication rejection, hint-ceiling enforcement, and simulated `p95` per-run token cost.
@@ -88,6 +91,8 @@ npm run test
 npm run validate:questions
 npm run validate:i18n
 npm run eval:cases
+npm run telemetry:report -- --json
+npm run pass:issue -- --help
 npm run build
 ```
 
@@ -97,7 +102,7 @@ For docs-only changes, automated tests are usually unnecessary unless the docs d
 
 - `src/App.test.tsx` covers practice locking, exam editability, neutral navigator styling, keyboard shortcuts, shortcut preferences, visible badges, help overlay behavior, and responsive shortcut dialog CSS.
 - `src/scoring.test.ts` covers 21-question selection, topic distribution, difficulty mix, and recent-repeat avoidance.
-- `npm run validate:questions` should pass. Known warning-only weak distractor phrases may remain until the next content audit; do not ignore new validation errors.
+- `npm run validate:questions` must pass with `0` weak-distractor warnings and `0` validation errors.
 - The validator expects 120 total questions, 20 per topic, 21 full mock questions, and 24 correct answers for each letter A-E.
 
 ## Content Rules

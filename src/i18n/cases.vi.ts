@@ -324,6 +324,10 @@ export const CASE_UI = {
     aiSuggestLoading: "Checking against rubric...",
     aiPassRequiredError:
       "A valid Interview Sprint Pass code is required for live AI rubric suggestions.",
+    aiPassExpiredError:
+      "This Interview Sprint Pass code has expired after its 14-day window.",
+    aiPassQuotaError:
+      "This Interview Sprint Pass code has reached its 40-evaluation limit.",
     aiSuggestionPreviewBadge: "AI suggestion",
     aiSavedSuggestionSuffix: " (AI suggestion)",
     aiApplyButton: "Apply suggestion",
@@ -487,6 +491,10 @@ export const CASE_UI = {
     aiSuggestLoading: "Đang đối chiếu với rubric...",
     aiPassRequiredError:
       "Cần mã Interview Sprint Pass hợp lệ để chạy gợi ý chấm AI trực tiếp.",
+    aiPassExpiredError:
+      "Mã Interview Sprint Pass này đã hết hạn sử dụng 14 ngày.",
+    aiPassQuotaError:
+      "Mã Interview Sprint Pass này đã dùng hết hạn mức 40 lượt đánh giá.",
     aiSuggestionPreviewBadge: "Gợi ý AI",
     aiSavedSuggestionSuffix: " (Gợi ý AI)",
     aiApplyButton: "Áp dụng gợi ý",

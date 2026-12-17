@@ -2406,6 +2406,65 @@ kbd {
   grid-column: 1 / -1;
 }
 
+.discovery-sprint-drawer {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.discovery-sprint-bullets {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.discovery-wtp-section,
+.discovery-pass-field {
+  display: grid;
+  gap: 8px;
+}
+
+.discovery-wtp-label,
+.discovery-pass-field label {
+  color: var(--text-strong);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.discovery-wtp-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.discovery-wtp-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.discovery-pass-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.discovery-checkout-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
 @media (max-width: 720px) {
   .discovery-pulse-grid {
     grid-template-columns: 1fr;
@@ -2422,5 +2481,13 @@ kbd {
 
   .discovery-pulse-actions .secondary-button {
     width: 100%;
+  }
+
+  .discovery-pass-row {
+    grid-template-columns: 1fr;
+  }
+
+  .discovery-wtp-btn {
+    flex: 1 1 calc(50% - 4px);
   }
 }

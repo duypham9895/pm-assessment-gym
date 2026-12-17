@@ -19,6 +19,7 @@ export const ALLOWED_TELEMETRY_EVENTS = new Set([
   "case_complete",
   "discovery_response",
   "sprint_pass_interest",
+  "sprint_pass_wtp",
   "share_link_create",
   "share_link_revoke",
 ] as const);
@@ -48,6 +49,7 @@ const ALLOWED_PROPERTY_KEYS = new Set([
   "detailPreset",
   "targetRole",
   "painPoint",
+  "priceAnchor",
   "note",
 ] as const);
 

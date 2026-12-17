@@ -98,8 +98,8 @@ export const QUESTIONS_VI_SEED: Record<string, LocalizedQuestionCopy> = {
     choices: {
       A: "Trung vị (median) và phân phối giá trị các đơn hàng.",
       B: "Chỉ xem giá trị đơn hàng cao nhất.",
-      C: "Xem màu logo có thay đổi hay không.",
-      D: "Số lượng đánh giá trên kho ứng dụng.",
+      C: "Tổng giá trị giao dịch gộp cộng dồn mà không tách theo phân khúc khách hàng.",
+      D: "Tốc độ tăng doanh thu theo tuần mà không kiểm tra số lượng đơn hay cơ cấu khách hàng.",
       E: "Chỉ xem số trung bình (mean) không cần ngữ cảnh vì trung bình rất ít bị lệch.",
     },
     explanation:
@@ -152,7 +152,7 @@ export const QUESTIONS_VI_SEED: Record<string, LocalizedQuestionCopy> = {
       B: "Lượng thu hút người dùng mới hàng ngày đang yếu đi dù đường tích lũy vẫn tiếp tục tăng.",
       C: "Biểu đồ tích lũy không hợp lệ vì nó không bao giờ giảm.",
       D: "Retention đang tốt lên vì người dùng tích lũy tăng.",
-      E: "Đội ngũ nên ẩn các biểu đồ đăng ký hàng ngày.",
+      E: "Chỉ báo cáo con số tích lũy vì biến động theo ngày gây nhiễu.",
     },
     explanation:
       "Chỉ số tích lũy đương nhiên tăng mỗi khi có thêm người dùng mới. Số đăng ký mới hàng ngày mới bộc lộ tốc độ thu hút hiện tại và vẫn có thể giảm khi tổng tích lũy đi lên.",
@@ -165,7 +165,7 @@ export const QUESTIONS_VI_SEED: Record<string, LocalizedQuestionCopy> = {
       B: "Tương quan thị giác có tính gợi mở, nhưng PM cần một phân tích nhân quả chặt chẽ hơn.",
       C: "Doanh thu sẽ bằng 0 nếu không chạy quảng cáo.",
       D: "Biểu đồ hai trục luôn chứng minh được quan hệ nhân quả.",
-      E: "PM nên ngừng đo lường doanh thu.",
+      E: "Tăng ngay ngân sách quảng cáo theo đúng độ dốc của trục tung thứ hai.",
     },
     explanation:
       "Hai trục thang đo khác nhau có thể làm hai chuỗi số liệu không liên quan trông như ăn khớp. Biểu đồ giúp đặt hướng điều tra, nhưng không chứng minh quan hệ nhân quả.",
@@ -176,7 +176,7 @@ export const QUESTIONS_VI_SEED: Record<string, LocalizedQuestionCopy> = {
     choices: {
       A: "So sánh với quy luật mùa vụ ngày thường trong tuần và các ngày thứ Hai trước đó.",
       B: "Ghi công ngay cho chiến dịch vì ngày khởi chạy có nhịp tăng vọt.",
-      C: "Bỏ qua biểu đồ vì tính mùa vụ không thể xử lý.",
+      C: "Lấy trực tiếp số ngày thứ Hai so với ngày thứ Bảy để đo toàn bộ mức tăng của chiến dịch.",
       D: "Dùng người dùng tích lũy thay cho người dùng theo tuần.",
       E: "Chuyển mọi đợt ra mắt sang thứ Bảy.",
     },
